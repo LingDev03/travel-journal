@@ -13,6 +13,7 @@ import com.traveljournal.trip.Trip;
 import com.traveljournal.trip.TripMember;
 import com.traveljournal.trip.TripMemberRepository;
 import com.traveljournal.trip.TripService;
+import com.traveljournal.trip.TripRepository;
 import com.traveljournal.user.UserRepository;
 import graphql.GraphQLContext;
 import java.time.LocalDate;
@@ -30,9 +31,10 @@ public class DashboardGraphqlController {
     private final TripService trips; private final TripMemberRepository members; private final UserRepository users;
     private final ItineraryDayRepository days; private final ActivityRepository activities; private final LocationRepository locations;
     private final ExpenseRepository expenses; private final JournalEntryRepository journals; private final JournalMediaRepository journalMedia;
+    private final TripRepository tripRepository;
     public DashboardGraphqlController(TripService trips,TripMemberRepository members,UserRepository users,ItineraryDayRepository days,
-            ActivityRepository activities,LocationRepository locations,ExpenseRepository expenses,JournalEntryRepository journals,JournalMediaRepository journalMedia){
-        this.trips=trips;this.members=members;this.users=users;this.days=days;this.activities=activities;this.locations=locations;this.expenses=expenses;this.journals=journals;this.journalMedia=journalMedia;
+            ActivityRepository activities,LocationRepository locations,ExpenseRepository expenses,JournalEntryRepository journals,JournalMediaRepository journalMedia,TripRepository tripRepository){
+        this.trips=trips;this.members=members;this.users=users;this.days=days;this.activities=activities;this.locations=locations;this.expenses=expenses;this.journals=journals;this.journalMedia=journalMedia;this.tripRepository=tripRepository;
     }
     public record TripSummary(String id,String name,String destination,String startDate,String endDate,String status,String currency,Double budget){}
     public record MemberSummary(String id,String displayName,String role){}
@@ -41,6 +43,21 @@ public class DashboardGraphqlController {
     public record ExpenseSummary(Double totalExpense,Double totalBudget,Double remainingBudget,String currency){}
     public record JournalSummary(String id,String title,String entryDate,String authorName,int photoCount){}
     public record Dashboard(TripSummary trip,List<MemberSummary> members,List<DaySummary> itinerary,ExpenseSummary expenseSummary,List<JournalSummary> recentJournalEntries){}
+    public record YearTrip(String id,String name,String destination,String startDate,String endDate,String status,boolean completed,int destinationCount){}
+    public record PersonalOverview(int year,int totalTrips,int completedTrips,int upcomingTrips,int destinationCount,int travelDays,List<YearTrip> trips){}
+
+    @QueryMapping @Transactional(readOnly=true)
+    public PersonalOverview personalOverview(@Argument int year){
+        Authentication authentication=SecurityContextHolder.getContext().getAuthentication();UUID actor=(UUID)authentication.getPrincipal();
+        LocalDate from=LocalDate.of(year,1,1),to=from.plusYears(1),today=LocalDate.now();
+        var rows=tripRepository.findVisibleTo(actor,TripMember.Status.ACTIVE).stream()
+                .filter(t->t.getStartDate().isBefore(to)&&!t.getEndDate().isBefore(from))
+                .map(t->{boolean completed=t.getStatus()==Trip.Status.COMPLETED||t.getEndDate().isBefore(today);int count=locations.findByTripIdOrderByNameAsc(t.getId()).size();return new YearTrip(t.getId().toString(),t.getName(),t.getDestination(),t.getStartDate().toString(),t.getEndDate().toString(),t.getStatus().name(),completed,count);})
+                .sorted(java.util.Comparator.comparing(YearTrip::startDate)).toList();
+        int completed=(int)rows.stream().filter(YearTrip::completed).count();int destinationCount=rows.stream().mapToInt(YearTrip::destinationCount).sum();
+        int travelDays=rows.stream().mapToInt(t->{LocalDate start=LocalDate.parse(t.startDate()).isBefore(from)?from:LocalDate.parse(t.startDate());LocalDate end=LocalDate.parse(t.endDate()).isAfter(to.minusDays(1))?to.minusDays(1):LocalDate.parse(t.endDate());return (int)(end.toEpochDay()-start.toEpochDay()+1);}).sum();
+        return new PersonalOverview(year,rows.size(),completed,rows.size()-completed,destinationCount,travelDays,rows);
+    }
 
     @QueryMapping @Transactional(readOnly=true)
     public Dashboard tripDashboard(@Argument UUID tripId){

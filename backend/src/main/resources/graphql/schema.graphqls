@@ -1,6 +1,10 @@
 type Query {
   tripDashboard(tripId: ID!): TripDashboard!
+  personalOverview(year: Int!): PersonalOverview!
 }
+
+type PersonalOverview { year: Int!, totalTrips: Int!, completedTrips: Int!, upcomingTrips: Int!, destinationCount: Int!, travelDays: Int!, trips: [YearTrip!]! }
+type YearTrip { id: ID!, name: String!, destination: String!, startDate: String!, endDate: String!, status: String!, completed: Boolean!, destinationCount: Int! }
 
 type TripDashboard {
   trip: TripSummary!
