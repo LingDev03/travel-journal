@@ -17,9 +17,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class TripService {
     private final TripRepository trips; private final TripMemberRepository members;
     private final TripInvitationRepository invitations; private final UserRepository users;
+    private final TripActivityService activityFeed;
     private final SecureRandom random = new SecureRandom();
-    public TripService(TripRepository trips, TripMemberRepository members, TripInvitationRepository invitations, UserRepository users) {
-        this.trips = trips; this.members = members; this.invitations = invitations; this.users = users;
+    public TripService(TripRepository trips, TripMemberRepository members, TripInvitationRepository invitations, UserRepository users, TripActivityService activityFeed) {
+        this.trips = trips; this.members = members; this.invitations = invitations; this.users = users; this.activityFeed = activityFeed;
     }
     public TripMember requireMember(UUID tripId, UUID userId) {
         return members.findByTripIdAndUserId(tripId, userId).filter(m -> m.getStatus() == TripMember.Status.ACTIVE)
@@ -37,7 +38,10 @@ public class TripService {
         users.findByEmail(normalized).ifPresent(user -> members.findByTripIdAndUserId(trip.getId(), user.getId())
                 .filter(member -> member.getStatus() == TripMember.Status.ACTIVE)
                 .ifPresent(member -> { throw new ResponseStatusException(HttpStatus.CONFLICT, "User is already a trip member"); }));
-        if (invitations.existsByTripIdAndEmailAndStatus(trip.getId(), normalized, TripInvitation.Status.PENDING)) throw new ResponseStatusException(HttpStatus.CONFLICT, "An active invitation already exists");
+        invitations.findByTripIdAndEmailAndStatus(trip.getId(), normalized, TripInvitation.Status.PENDING).ifPresent(existing -> {
+            if (existing.expireIfElapsed()) invitations.save(existing);
+            else throw new ResponseStatusException(HttpStatus.CONFLICT, "An active invitation already exists");
+        });
         byte[] bytes = new byte[32]; random.nextBytes(bytes); String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         TripInvitation invitation = invitations.save(new TripInvitation(trip.getId(), normalized, hash(token), role, actorId));
         return new CreatedInvitation(invitation, token);
@@ -50,17 +54,22 @@ public class TripService {
         members.findByTripIdAndUserId(invitation.getTripId(), userId)
                 .ifPresentOrElse(member -> { member.reactivate(invitation.getRole()); members.save(member); },
                         () -> members.save(new TripMember(invitation.getTripId(), userId, invitation.getRole())));
+        activityFeed.record(invitation.getTripId(), userId, "MEMBER_JOINED", "member", userId, java.util.Map.of("role", invitation.getRole().name()));
         return trips.findById(invitation.getTripId()).orElseThrow();
     }
     @Transactional public void decline(String rawToken, UUID userId) {
         TripInvitation invitation = invitation(rawToken); User user = users.findById(userId).orElseThrow();
         if (!invitation.getEmail().equalsIgnoreCase(user.getEmail())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Invitation was issued to a different email address");
         invitation.decline(); invitations.save(invitation);
+        activityFeed.record(invitation.getTripId(), userId, "INVITATION_DECLINED", "invitation", null, java.util.Map.of("email", invitation.getEmail()));
     }
     private TripInvitation invitation(String rawToken) {
         if (rawToken == null || rawToken.length() < 32) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found");
         TripInvitation invite = invitations.findByTokenHash(hash(rawToken)).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found"));
-        if (!invite.isUsable()) throw new ResponseStatusException(HttpStatus.GONE, "Invitation expired or already used");
+        if (!invite.isUsable()) {
+            if (invite.expireIfElapsed()) invitations.save(invite);
+            throw new ResponseStatusException(HttpStatus.GONE, invite.getStatus() == TripInvitation.Status.EXPIRED ? "Invitation expired" : "Invitation already used");
+        }
         return invite;
     }
     private String hash(String value) {

@@ -25,7 +25,7 @@ class TripServiceTest {
     @BeforeEach
     void setUp() {
         members = mock(TripMemberRepository.class);
-        trips = new TripService(mock(TripRepository.class), members, mock(TripInvitationRepository.class), mock(UserRepository.class));
+        trips = new TripService(mock(TripRepository.class), members, mock(TripInvitationRepository.class), mock(UserRepository.class), mock(TripActivityService.class));
     }
 
     @Test

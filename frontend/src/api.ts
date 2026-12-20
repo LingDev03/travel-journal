@@ -16,6 +16,7 @@ export type JournalEntry = { id: string; tripId: string; authorId: string; title
 export type SearchPage = { results: { id: string; tripId: string; type: string; title: string; text: string | null; destination: string | null; category: string | null; date: string | null }[]; total: number; page: number; size: number }
 export type TripDashboardData = { trip: { id: string; name: string; destination: string; startDate: string; endDate: string; status: string; currency: string; budget: number | null }; members: { id: string; displayName: string; role: string }[]; itinerary: { date: string; activities: { id: string; title: string; startTime: string | null; endTime: string | null; category: string; locationName: string | null; latitude: number | null; longitude: number | null }[] }[]; expenseSummary: { totalExpense: number; totalBudget: number | null; remainingBudget: number | null; currency: string }; recentJournalEntries: { id: string; title: string; entryDate: string; authorName: string; photoCount: number }[] }
 export type PersonalOverviewData = { year: number; totalTrips: number; completedTrips: number; upcomingTrips: number; destinationCount: number; travelDays: number; trips: { id: string; name: string; destination: string; startDate: string; endDate: string; status: string; completed: boolean; destinationCount: number }[] }
+export type TripActivityItem = { id: string; action: string; entityType: string; entityId: string | null; metadata: Record<string, unknown>; actorId: string; actorName: string; createdAt: string }
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const response = await fetch(`${API}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } })
@@ -30,6 +31,7 @@ export const getProfile = (token: string) => request<User>('/users/me', {}, toke
 export const updateProfile = (token: string, data: Pick<User, 'displayName' | 'country' | 'bio'>) => request<User>('/users/me', { method: 'PATCH', body: JSON.stringify(data) }, token)
 export const listTrips = (token: string) => request<Trip[]>('/trips', {}, token)
 export const createTrip = (token: string, data: { name: string; destination: string; description?: string; startDate: string; endDate: string; tripType: Trip['tripType']; visibility: Trip['visibility']; budget?: number | null; currency: string }) => request<Trip>('/trips', { method: 'POST', body: JSON.stringify(data) }, token)
+export const duplicateTrip = (token: string, tripId: string) => request<Trip>(`/trips/${tripId}/duplicate`, { method: 'POST' }, token)
 export const getMembers = (token: string, tripId: string) => request<TripMember[]>(`/trips/${tripId}/members`, {}, token)
 export const inviteMember = (token: string, tripId: string, email: string, role: 'ADMIN' | 'MEMBER' = 'MEMBER') => request<Invitation>(`/trips/${tripId}/invitations`, { method: 'POST', body: JSON.stringify({ email, role }) }, token)
 export const acceptInvitation = (token: string, inviteToken: string) => request<Trip>(`/invitations/${encodeURIComponent(inviteToken)}/accept`, { method: 'POST' }, token)
@@ -77,3 +79,4 @@ export async function getPersonalOverview(token: string, year: number) {
   const response = await fetch(`${root}/graphql`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ query: 'query PersonalOverview($year: Int!) { personalOverview(year: $year) { year totalTrips completedTrips upcomingTrips destinationCount travelDays trips { id name destination startDate endDate status completed destinationCount } } }', variables: { year } }) })
   const body = await response.json().catch(() => ({})); if (!response.ok || body.errors?.length) throw new Error(body.errors?.[0]?.message ?? body.message ?? 'Không tải được tổng quan GraphQL'); return body.data.personalOverview as PersonalOverviewData
 }
+export const getTripActivityFeed = (token: string, tripId: string, limit = 30) => request<TripActivityItem[]>(`/trips/${tripId}/activity-feed?limit=${limit}`, {}, token)

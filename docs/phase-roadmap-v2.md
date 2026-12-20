@@ -2,7 +2,7 @@
 
 **Cơ sở:** Product & Technical Specification v2 do người dùng cung cấp  
 **Kiến trúc đích:** Modular Monolith, PostgreSQL là nguồn dữ liệu chuẩn  
-**Trạng thái:** Roadmap; các mục “đã có” mô tả hiện trạng, chưa mặc định là đạt Definition of Done v2.
+**Trạng thái:** Phase 0–2 đã triển khai; Phase 3 là bước tiếp theo.
 
 ## Hướng sản phẩm
 
@@ -40,6 +40,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ### Phase 2 — Trip và cộng tác nhóm
 
+**Trạng thái: Đã triển khai.** Thêm activity feed có membership check và actor names, invitation expire/reinvite handling, invitation accept/decline events, trip duplication, tự cập nhật trạng thái theo ngày, cùng audit events cho trip, itinerary, expense, journal và media. Bản dựng frontend và backend verify đã qua; một Testcontainers repository test bị skip cục bộ vì Docker API không được nhận diện trên Windows.
+
 **Mục tiêu:** hoàn chỉnh luồng nhiều thành viên theo permission matrix v2.
 
 - Kiểm tra Owner/Admin/Member ở mọi endpoint; member chỉ sửa/xóa nội dung do mình tạo khi phù hợp.
@@ -47,7 +49,7 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 - Thêm activity log/feed: actor, action, entity, timestamp, metadata.
 - Chốt các thiếu hụt quản lý chuyến như duplicate và cập nhật trạng thái theo ngày.
 
-**Hoàn tất khi:** kiểm thử chứng minh user ngoài chuyến không đọc/sửa được; quyền Owner/Admin/Member khớp matrix; feed nêu được ai đã thay đổi gì.
+**Hoàn tất khi:** kiểm thử chứng minh user ngoài chuyến không đọc/sửa được; quyền Owner/Admin/Member khớp matrix; feed nêu được ai đã thay đổi gì. Cần bổ sung coverage chuyên biệt cho permission matrix và chạy Testcontainers trên CI trước khi xem là đạt đầy đủ Definition of Done.
 
 ### Phase 3 — Lịch trình, chi phí và kỷ niệm
 
@@ -130,11 +132,9 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ## Thứ tự thực hiện
 
-1. **Tiếp theo:** Phase 1 — độ tin cậy, test, CI và contract API.
-2. Phase 2 — hoàn chỉnh quyền nhóm và activity feed.
-3. Phase 3 — hardening lịch trình/chi phí/kỷ niệm.
-4. Phase 4 → 6 — destination catalog, outbox/indexing, advanced search.
-5. Phase 7 → 8 — GraphQL v2 và UI tích hợp.
-6. Phase 9 — release candidate.
+1. **Tiếp theo:** Phase 3 — hardening lịch trình/chi phí/kỷ niệm.
+2. Phase 4 → 6 — destination catalog, outbox/indexing, advanced search.
+3. Phase 7 → 8 — GraphQL v2 và UI tích hợp.
+4. Phase 9 — release candidate.
 
 Mỗi phase được triển khai/commit riêng; trước khi bắt đầu phase tiếp theo, ghi lại deliverable, thay đổi schema/API, kiểm tra đã chạy và phần còn thiếu. Các file trong `sources/` là tài liệu đồng bộ chỉ đọc.

@@ -4,6 +4,7 @@ import com.traveljournal.trip.Trip;
 import com.traveljournal.trip.TripMember;
 import com.traveljournal.trip.TripMemberRepository;
 import com.traveljournal.trip.TripService;
+import com.traveljournal.trip.TripActivityService;
 import com.traveljournal.user.UserRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -30,9 +31,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class ExpenseController {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private final TripService trips; private final TripMemberRepository members; private final ExpenseRepository expenses;
-    private final ExpenseShareRepository shares; private final UserRepository users;
-    public ExpenseController(TripService trips, TripMemberRepository members, ExpenseRepository expenses, ExpenseShareRepository shares, UserRepository users) {
-        this.trips = trips; this.members = members; this.expenses = expenses; this.shares = shares; this.users = users;
+    private final ExpenseShareRepository shares; private final UserRepository users; private final TripActivityService activityFeed;
+    public ExpenseController(TripService trips, TripMemberRepository members, ExpenseRepository expenses, ExpenseShareRepository shares, UserRepository users, TripActivityService activityFeed) {
+        this.trips = trips; this.members = members; this.expenses = expenses; this.shares = shares; this.users = users; this.activityFeed = activityFeed;
     }
     public record ShareRequest(@NotNull UUID userId, @DecimalMin("0.00") BigDecimal amount, @DecimalMin("0.00") BigDecimal percentage) {}
     public record ExpenseRequest(@NotBlank @Size(max=160) String title, @NotNull @DecimalMin(value="0.01") BigDecimal amount,
@@ -56,19 +57,19 @@ public class ExpenseController {
     public ExpenseView create(@PathVariable UUID tripId, @Valid @RequestBody ExpenseRequest request, Authentication auth) {
         Trip trip = trips.requireTrip(tripId, uid(auth)); validate(trip, request);
         var expense = expenses.save(new Expense(tripId, request.title().trim(), money(request.amount()), trip.getCurrency(), request.category().trim().toUpperCase(), request.paidBy(), request.expenseDate(), clean(request.description()), request.splitType(), uid(auth)));
-        saveShares(expense, request); return view(expense);
+        saveShares(expense, request); activityFeed.record(tripId, uid(auth), "EXPENSE_ADDED", "expense", expense.getId(), Map.of("title", expense.getTitle(), "amount", expense.getAmount(), "currency", expense.getCurrency())); return view(expense);
     }
     @PutMapping("/expenses/{expenseId}") @Transactional
     public ExpenseView update(@PathVariable UUID expenseId, @Valid @RequestBody ExpenseRequest request, Authentication auth) {
         Expense expense = expenses.findById(expenseId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Expense not found"));
         Trip trip = trips.requireTrip(expense.getTripId(), uid(auth)); requireCanEdit(expense, uid(auth)); validate(trip, request);
         expense.update(request.title().trim(), money(request.amount()), request.category().trim().toUpperCase(), request.paidBy(), request.expenseDate(), clean(request.description()), request.splitType());
-        expenses.save(expense); shares.deleteByExpenseId(expenseId); saveShares(expense, request); return view(expense);
+        expenses.save(expense); shares.deleteByExpenseId(expenseId); saveShares(expense, request); activityFeed.record(expense.getTripId(), uid(auth), "EXPENSE_UPDATED", "expense", expenseId, Map.of("title", expense.getTitle(), "amount", expense.getAmount(), "currency", expense.getCurrency())); return view(expense);
     }
     @DeleteMapping("/expenses/{expenseId}") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional
     public void delete(@PathVariable UUID expenseId, Authentication auth) {
         Expense expense = expenses.findById(expenseId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Expense not found"));
-        trips.requireTrip(expense.getTripId(), uid(auth)); requireCanEdit(expense, uid(auth)); expenses.delete(expense);
+        trips.requireTrip(expense.getTripId(), uid(auth)); requireCanEdit(expense, uid(auth)); activityFeed.record(expense.getTripId(), uid(auth), "EXPENSE_DELETED", "expense", expenseId, Map.of("title", expense.getTitle())); expenses.delete(expense);
     }
     @GetMapping("/trips/{tripId}/expenses/summary") @Transactional(readOnly=true)
     public ExpenseSummary summary(@PathVariable UUID tripId, Authentication auth) {

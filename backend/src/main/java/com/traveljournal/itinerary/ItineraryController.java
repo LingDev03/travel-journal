@@ -2,6 +2,7 @@ package com.traveljournal.itinerary;
 
 import com.traveljournal.trip.Trip;
 import com.traveljournal.trip.TripService;
+import com.traveljournal.trip.TripActivityService;
 import com.traveljournal.search.SearchIndexService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -21,9 +22,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController @RequestMapping("/api/v1")
 public class ItineraryController {
-    private final TripService trips; private final ItineraryDayRepository days; private final ActivityRepository activities; private final LocationRepository locations; private final SearchIndexService search;
-    public ItineraryController(TripService trips, ItineraryDayRepository days, ActivityRepository activities, LocationRepository locations, SearchIndexService search) {
-        this.trips = trips; this.days = days; this.activities = activities; this.locations = locations; this.search = search;
+    private final TripService trips; private final ItineraryDayRepository days; private final ActivityRepository activities; private final LocationRepository locations; private final SearchIndexService search; private final TripActivityService activityFeed;
+    public ItineraryController(TripService trips, ItineraryDayRepository days, ActivityRepository activities, LocationRepository locations, SearchIndexService search, TripActivityService activityFeed) {
+        this.trips = trips; this.days = days; this.activities = activities; this.locations = locations; this.search = search; this.activityFeed = activityFeed;
     }
     public record DayRequest(@NotNull LocalDate date, @Size(max=120) String title, @Size(max=1000) String description, Integer sortOrder) {}
     public record LocationRequest(@NotBlank @Size(max=200) String name, @Size(max=400) String address,
@@ -57,12 +58,13 @@ public class ItineraryController {
         if (days.findByTripIdAndDate(tripId, request.date()).isPresent()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This itinerary day already exists");
         int order = request.sortOrder() == null ? days.findByTripIdOrderByDateAscSortOrderAsc(tripId).size() : request.sortOrder();
         ItineraryDay day = days.save(new ItineraryDay(tripId, request.date(), clean(request.title()), clean(request.description()), order));
+        activityFeed.record(tripId, userId(auth), "ITINERARY_DAY_ADDED", "itinerary_day", day.getId(), java.util.Map.of("date", day.getDate().toString(), "title", day.getTitle() == null ? "" : day.getTitle()));
         return new DayView(day.getId().toString(), day.getDate(), day.getTitle(), day.getDescription(), day.getSortOrder(), List.of());
     }
     @DeleteMapping("/itinerary/days/{dayId}") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional
     public void deleteDay(@PathVariable UUID dayId, Authentication auth) {
         ItineraryDay day = days.findById(dayId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Itinerary day not found"));
-        trips.requireTrip(day.getTripId(), userId(auth)); activities.findByItineraryDayIdOrderBySortOrderAscStartTimeAsc(dayId).forEach(activity -> search.deleteActivity(activity.getId())); days.delete(day);
+        trips.requireTrip(day.getTripId(), userId(auth)); activities.findByItineraryDayIdOrderBySortOrderAscStartTimeAsc(dayId).forEach(activity -> search.deleteActivity(activity.getId())); days.delete(day); activityFeed.record(day.getTripId(), userId(auth), "ITINERARY_DAY_DELETED", "itinerary_day", dayId, java.util.Map.of("date", day.getDate().toString()));
     }
     @GetMapping("/trips/{tripId}/locations") @Transactional(readOnly = true)
     public List<LocationView> listLocations(@PathVariable UUID tripId, @RequestParam(required=false) String q, Authentication auth) {
@@ -75,6 +77,7 @@ public class ItineraryController {
         trips.requireTrip(tripId, userId(auth));
         if (request.latitude() < -90 || request.latitude() > 90 || request.longitude() < -180 || request.longitude() > 180) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coordinates are outside valid ranges");
         Location place = locations.save(new Location(tripId, request.name().trim(), clean(request.address()), request.latitude(), request.longitude(), request.category() == null ? "OTHER" : request.category().toUpperCase(), userId(auth)));
+        activityFeed.record(tripId, userId(auth), "LOCATION_ADDED", "location", place.getId(), java.util.Map.of("name", place.getName()));
         search.indexLocation(place); return LocationView.from(place);
     }
     @PostMapping("/itinerary/days/{dayId}/activities") @ResponseStatus(HttpStatus.CREATED) @Transactional
@@ -84,6 +87,7 @@ public class ItineraryController {
         Location location = validateLocation(day.getTripId(), request.locationId());
         int order = request.sortOrder() == null ? activities.findByItineraryDayIdOrderBySortOrderAscStartTimeAsc(dayId).size() : request.sortOrder();
         Activity activity = activities.save(new Activity(dayId, location == null ? null : location.getId(), request.title().trim(), clean(request.description()), request.startTime(), request.endTime(), category(request.category()), request.estimatedCost(), clean(request.notes()), userId(auth), order));
+        activityFeed.record(day.getTripId(), userId(auth), "ACTIVITY_ADDED", "activity", activity.getId(), java.util.Map.of("title", activity.getTitle(), "date", day.getDate().toString()));
         search.indexActivity(activity, day); return activityView(activity, activities.findByItineraryDayIdOrderBySortOrderAscStartTimeAsc(dayId));
     }
     @PutMapping("/activities/{activityId}") @Transactional
@@ -98,12 +102,13 @@ public class ItineraryController {
             activities.delete(activity); activity = activities.save(new Activity(targetDay.getId(), location == null ? null : location.getId(), request.title().trim(), clean(request.description()), request.startTime(), request.endTime(), category(request.category()), request.estimatedCost(), clean(request.notes()), activity.getCreatedBy(), order));
         } else activity = activities.save(activity);
         search.indexActivity(activity, targetDay);
+        activityFeed.record(currentDay.getTripId(), userId(auth), "ACTIVITY_UPDATED", "activity", activity.getId(), java.util.Map.of("title", activity.getTitle(), "date", targetDay.getDate().toString()));
         return activityView(activity, activities.findByItineraryDayIdOrderBySortOrderAscStartTimeAsc(targetDay.getId()));
     }
     @DeleteMapping("/activities/{activityId}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteActivity(@PathVariable UUID activityId, Authentication auth) {
         Activity activity = activities.findById(activityId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Activity not found"));
-        ItineraryDay day = days.findById(activity.getItineraryDayId()).orElseThrow(); trips.requireTrip(day.getTripId(), userId(auth)); activities.delete(activity); search.deleteActivity(activityId);
+        ItineraryDay day = days.findById(activity.getItineraryDayId()).orElseThrow(); trips.requireTrip(day.getTripId(), userId(auth)); activityFeed.record(day.getTripId(), userId(auth), "ACTIVITY_DELETED", "activity", activityId, java.util.Map.of("title", activity.getTitle())); activities.delete(activity); search.deleteActivity(activityId);
     }
     private ActivityView activityView(Activity activity, List<Activity> siblings) {
         LocationView location = activity.getLocationId() == null ? null : locations.findById(activity.getLocationId()).map(LocationView::from).orElse(null);

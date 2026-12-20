@@ -49,6 +49,12 @@ public class Trip {
         this.endDate = endDate; this.visibility = visibility; this.budget = budget; this.currency = currency;
     }
     public void archive() { this.status = Status.ARCHIVED; }
+    public boolean refreshStatus(LocalDate today) {
+        if (status == Status.ARCHIVED || status == Status.CANCELLED) return false;
+        Status next = today.isAfter(endDate) ? Status.COMPLETED : today.isBefore(startDate) ? Status.UPCOMING : Status.ONGOING;
+        if (status == next) return false;
+        status = next; return true;
+    }
     public UUID getId() { return id; } public UUID getOwnerId() { return ownerId; } public String getName() { return name; }
     public String getDescription() { return description; } public String getDestination() { return destination; }
     public LocalDate getStartDate() { return startDate; } public LocalDate getEndDate() { return endDate; }

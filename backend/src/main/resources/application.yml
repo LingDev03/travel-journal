@@ -28,3 +28,4 @@ app:
   cors-origin: ${CORS_ORIGIN:http://localhost:5173}
   media-directory: ${MEDIA_DIRECTORY:./uploads}
   search-index: ${SEARCH_INDEX:travel-content-v1}
+  trip-status-zone: ${TRIP_STATUS_ZONE:Asia/Ho_Chi_Minh}

@@ -33,6 +33,8 @@ The local database defaults are intentionally for development only. Set `DATABAS
 - `PATCH /api/v1/users/me` — `{ "displayName", "country", "bio" }`, authenticated
 - `GET/POST /api/v1/trips` — list accessible trips / create personal or group trip
 - `GET/PUT/DELETE /api/v1/trips/{tripId}` — trip detail / update / owner delete
+- `POST /api/v1/trips/{tripId}/duplicate` — duplicate trip details, locations, itinerary days, and activities (new trip starts with its owner only)
+- `GET /api/v1/trips/{tripId}/activity-feed?limit=30` — recent group activity; the server caps the result at 100 and checks trip membership
 - `GET /api/v1/trips/{tripId}/members` — list active members
 - `POST /api/v1/trips/{tripId}/invitations` — create a 7-day invitation link (Owner/Admin)
 - `POST /api/v1/invitations/{token}/accept` and `/decline` — accept or decline when signed in with the invited email
@@ -65,4 +67,4 @@ Passwords are hashed with BCrypt. The API is stateless and validates signed JWTs
 
 ## Current scope
 
-The web app supports trip creation, trip lists, trip detail, member lists, copied invitation links, itinerary days and activities, conflict warnings, an OpenStreetMap view, split expenses and settlement, dated journal entries with photos, advanced search, and a GraphQL trip dashboard. Expenses support equal, custom, and percentage splits. Journal visibility can be trip-wide or author-only. Images are stored locally under `backend/uploads` and served only after membership and journal visibility checks. Places can be searched within saved trip locations and added with coordinates; external address geocoding is not connected yet. Elasticsearch indices are recreated and populated from PostgreSQL when the API starts. Invitation email delivery, email verification, refresh-token flow, password reset delivery, avatar upload, trip duplication, transfer of ownership, and external geocoding remain future work.
+The web app supports trip creation, trip lists, trip detail, member lists, copied invitation links, group activity feed, itinerary days and activities, conflict warnings, an OpenStreetMap view, split expenses and settlement, dated journal entries with photos, advanced search, and a GraphQL trip dashboard. Expenses support equal, custom, and percentage splits. Journal visibility can be trip-wide or author-only. Images are stored locally under `backend/uploads` and served only after membership and journal visibility checks. Places can be searched within saved trip locations and added with coordinates; external address geocoding is not connected yet. Elasticsearch indices are recreated and populated from PostgreSQL when the API starts. Invitation email delivery, email verification, refresh-token flow, password reset delivery, avatar upload, transfer of ownership, and external geocoding remain future work.

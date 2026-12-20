@@ -28,7 +28,8 @@ public class TripInvitation {
     }
     public boolean isUsable() { return status == Status.PENDING && expiresAt.isAfter(Instant.now()); }
     public void accept() { status = Status.ACCEPTED; } public void decline() { status = Status.DECLINED; }
-    public UUID getTripId() { return tripId; } public String getEmail() { return email; }
+    public boolean expireIfElapsed() { if (status == Status.PENDING && !expiresAt.isAfter(Instant.now())) { status = Status.EXPIRED; return true; } return false; }
+    public UUID getId() { return id; } public UUID getTripId() { return tripId; } public String getEmail() { return email; }
     public String getTokenHash() { return tokenHash; } public TripMember.Role getRole() { return role; }
     public Status getStatus() { return status; } public Instant getExpiresAt() { return expiresAt; }
 }
