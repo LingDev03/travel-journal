@@ -1,6 +1,6 @@
 # Travel Journal
 
-Travel Journal is a personal and group trip planner. The current implementation is Phase 1: application foundation, PostgreSQL, registration/login, JWT authentication, and profile management.
+Travel Journal is a personal and group trip planner. Implemented so far: the application foundation, PostgreSQL, registration/login, JWT authentication, profile management, trip management, group invitations, and member permissions.
 
 ## Requirements
 
@@ -24,9 +24,18 @@ The local database defaults are intentionally for development only. Set `DATABAS
 - `POST /api/v1/auth/login` — `{ "email", "password" }`
 - `GET /api/v1/users/me` — requires `Authorization: Bearer <token>`
 - `PATCH /api/v1/users/me` — `{ "displayName", "country", "bio" }`, authenticated
+- `GET/POST /api/v1/trips` — list accessible trips / create personal or group trip
+- `GET/PUT/DELETE /api/v1/trips/{tripId}` — trip detail / update / owner delete
+- `GET /api/v1/trips/{tripId}/members` — list active members
+- `POST /api/v1/trips/{tripId}/invitations` — create a 7-day invitation link (Owner/Admin)
+- `POST /api/v1/invitations/{token}/accept` and `/decline` — accept or decline when signed in with the invited email
+- `DELETE /api/v1/trips/{tripId}/members/{userId}` — remove member (Owner/Admin)
+- `PATCH /api/v1/trips/{tripId}/members/{userId}/role` — set Admin/Member role (Owner)
+- `POST /api/v1/trips/{tripId}/leave` — leave trip (non-owner)
+- `POST /api/v1/trips/{tripId}/archive` — archive trip (Owner)
 
 Passwords are hashed with BCrypt. The API is stateless and validates signed JWTs. Flyway owns schema creation; Hibernate checks the schema instead of mutating it. CORS defaults to the local Vite origin.
 
 ## Current scope
 
-The dashboard and profile shell are available. Trip creation is shown as a Phase 2 entry point and is not active yet. Email verification, refresh-token flow, password reset delivery, avatar upload, and role/resource-level trip authorization remain future work.
+The web app supports trip creation, trip lists, trip detail, member lists, copied invitation links, and basic member removal. Invitation email delivery, email verification, refresh-token flow, password reset delivery, avatar upload, trip duplication, transfer of ownership, and activity/journal/expense features remain future work.

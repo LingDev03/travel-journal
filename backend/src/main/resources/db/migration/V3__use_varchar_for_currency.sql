@@ -1,0 +1,1 @@
+ALTER TABLE trips ALTER COLUMN currency TYPE VARCHAR(3);
