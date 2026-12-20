@@ -13,6 +13,8 @@ export type ExpenseSummary = { currency: string; totalExpenses: number; totalBud
 export type Settlement = { fromUserId: string; fromName: string; toUserId: string; toName: string; amount: number; currency: string }
 export type JournalPhoto = { id: string; uploadedBy: string; fileName: string; mimeType: string; fileSize: number; contentUrl: string }
 export type JournalEntry = { id: string; tripId: string; authorId: string; title: string; content: string; entryDate: string; visibility: 'TRIP' | 'PRIVATE'; photos: JournalPhoto[] }
+export type SearchPage = { results: { id: string; tripId: string; type: string; title: string; text: string | null; destination: string | null; category: string | null; date: string | null }[]; total: number; page: number; size: number }
+export type TripDashboardData = { trip: { id: string; name: string; destination: string; startDate: string; endDate: string; status: string; currency: string; budget: number | null }; members: { id: string; displayName: string; role: string }[]; itinerary: { date: string; activities: { id: string; title: string; startTime: string | null; endTime: string | null; category: string; locationName: string | null; latitude: number | null; longitude: number | null }[] }[]; expenseSummary: { totalExpense: number; totalBudget: number | null; remainingBudget: number | null; currency: string }; recentJournalEntries: { id: string; title: string; entryDate: string; authorName: string; photoCount: number }[] }
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const response = await fetch(`${API}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } })
@@ -62,4 +64,10 @@ export async function loadPhoto(token: string, photo: JournalPhoto) {
   const response = await fetch(`${API}${photo.contentUrl.replace('/api/v1','')}`, { headers: { Authorization: `Bearer ${token}` } })
   if (!response.ok) throw new Error('Không tải được ảnh')
   return URL.createObjectURL(await response.blob())
+}
+export const searchContent = (token: string, q: string, tripId?: string, page = 0, type = '', sort = 'relevance') => request<SearchPage>(`/search?${new URLSearchParams({ q, ...(tripId ? { tripId } : {}), ...(type ? { types: type } : {}), page: String(page), size: '10', sort })}`, {}, token)
+export async function getTripDashboard(token: string, tripId: string) {
+  const root = API.replace(/\/api\/v1\/?$/, '')
+  const response = await fetch(`${root}/graphql`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ query: 'query TripDashboard($tripId: ID!) { tripDashboard(tripId: $tripId) { trip { id name destination startDate endDate status currency budget } members { id displayName role } itinerary { date activities { id title startTime endTime category locationName latitude longitude } } expenseSummary { totalExpense totalBudget remainingBudget currency } recentJournalEntries { id title entryDate authorName photoCount } } }', variables: { tripId } }) })
+  const body = await response.json().catch(() => ({})); if (!response.ok || body.errors?.length) throw new Error(body.errors?.[0]?.message ?? body.message ?? 'Không tải được dashboard GraphQL'); return body.data.tripDashboard as TripDashboardData
 }

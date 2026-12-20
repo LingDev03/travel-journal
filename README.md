@@ -11,7 +11,7 @@ Travel Journal is a personal and group trip planner. Implemented so far: the app
 
 ## Run locally
 
-1. Start PostgreSQL: `docker compose up -d postgres`
+1. Start PostgreSQL and Elasticsearch: `docker compose up -d postgres elasticsearch`
 2. Start the API from `backend`: `mvn spring-boot:run`
 3. Start the web app from `frontend`: `npm install` then `npm run dev`
 4. Open `http://localhost:5173` (API: `http://localhost:8080`).
@@ -51,9 +51,11 @@ The local database defaults are intentionally for development only. Set `DATABAS
 - `POST /api/v1/journal/{entryId}/media/{mediaId}` — attach an uploaded image
 - `DELETE /api/v1/journal/{entryId}/media/{mediaId}` — detach a photo
 - `DELETE /api/v1/media/{mediaId}` — delete an uploaded photo (uploader or manager)
+- `GET /api/v1/search?q=...&tripId=...&types=trip,location,activity,journal&page=0&size=10&sort=relevance` — search accessible trip content with Elasticsearch. `tripId` is optional; results are always limited to trips the signed-in user can access.
+- `POST /graphql` — GraphQL endpoint; query `tripDashboard(tripId: ID!)` for trip members, itinerary, expense summary, and recent journal entries. Requires the same bearer token as the REST API.
 
 Passwords are hashed with BCrypt. The API is stateless and validates signed JWTs. Flyway owns schema creation; Hibernate checks the schema instead of mutating it. CORS defaults to the local Vite origin.
 
 ## Current scope
 
-The web app supports trip creation, trip lists, trip detail, member lists, copied invitation links, itinerary days and activities, conflict warnings, an OpenStreetMap view, split expenses and settlement, and dated journal entries with photos. Expenses support equal, custom, and percentage splits. Journal visibility can be trip-wide or author-only. Images are stored locally under `backend/uploads` and served only after membership and journal visibility checks. Places can be searched within saved trip locations and added with coordinates; external address geocoding is not connected yet. Invitation email delivery, email verification, refresh-token flow, password reset delivery, avatar upload, trip duplication, transfer of ownership, and external geocoding remain future work.
+The web app supports trip creation, trip lists, trip detail, member lists, copied invitation links, itinerary days and activities, conflict warnings, an OpenStreetMap view, split expenses and settlement, dated journal entries with photos, advanced search, and a GraphQL trip dashboard. Expenses support equal, custom, and percentage splits. Journal visibility can be trip-wide or author-only. Images are stored locally under `backend/uploads` and served only after membership and journal visibility checks. Places can be searched within saved trip locations and added with coordinates; external address geocoding is not connected yet. Elasticsearch indices are recreated and populated from PostgreSQL when the API starts. Invitation email delivery, email verification, refresh-token flow, password reset delivery, avatar upload, trip duplication, transfer of ownership, and external geocoding remain future work.

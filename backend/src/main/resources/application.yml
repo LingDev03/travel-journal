@@ -13,6 +13,11 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+  elasticsearch:
+    uris: ${ELASTICSEARCH_URL:http://localhost:9200}
+  graphql:
+    graphiql:
+      enabled: false
   servlet:
     multipart:
       max-file-size: 10MB
@@ -22,3 +27,4 @@ app:
   jwt-expiration: ${JWT_EXPIRATION:PT2H}
   cors-origin: ${CORS_ORIGIN:http://localhost:5173}
   media-directory: ${MEDIA_DIRECTORY:./uploads}
+  search-index: ${SEARCH_INDEX:travel-content-v1}

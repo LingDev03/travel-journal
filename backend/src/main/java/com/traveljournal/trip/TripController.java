@@ -17,11 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import com.traveljournal.user.UserRepository;
+import com.traveljournal.search.SearchIndexService;
 
 @RestController @RequestMapping("/api/v1")
 public class TripController {
-    private final TripRepository trips; private final TripMemberRepository members; private final TripService service; private final UserRepository users;
-    public TripController(TripRepository trips, TripMemberRepository members, TripService service, UserRepository users) { this.trips = trips; this.members = members; this.service = service; this.users = users; }
+    private final TripRepository trips; private final TripMemberRepository members; private final TripService service; private final UserRepository users; private final SearchIndexService search;
+    public TripController(TripRepository trips, TripMemberRepository members, TripService service, UserRepository users, SearchIndexService search) { this.trips = trips; this.members = members; this.service = service; this.users = users; this.search = search; }
     public record TripRequest(@NotBlank @Size(max=120) String name, @Size(max=2000) String description,
             @NotBlank @Size(max=200) String destination, @NotNull LocalDate startDate, @NotNull LocalDate endDate,
             @NotNull Trip.Type tripType, Trip.Visibility visibility, @DecimalMin("0.00") BigDecimal budget,
@@ -42,7 +43,7 @@ public class TripController {
         validateDates(request.startDate(), request.endDate());
         Trip trip = trips.save(new Trip(userId(auth), request.name().trim(), clean(request.description()), request.destination().trim(), request.startDate(), request.endDate(), request.tripType(), request.visibility() == null ? Trip.Visibility.PRIVATE : request.visibility(), request.budget(), request.currency().toUpperCase()));
         members.save(new TripMember(trip.getId(), userId(auth), TripMember.Role.OWNER));
-        return TripResponse.from(trip);
+        search.indexTrip(trip); return TripResponse.from(trip);
     }
     @GetMapping("/trips/{tripId}") public TripResponse get(@PathVariable UUID tripId, Authentication auth) { return TripResponse.from(service.requireTrip(tripId, userId(auth))); }
     @PutMapping("/trips/{tripId}") public TripResponse update(@PathVariable UUID tripId, @Valid @RequestBody TripRequest request, Authentication auth) {
@@ -50,13 +51,13 @@ public class TripController {
         if (request.tripType() != trip.getTripType()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trip type cannot be changed after creation");
         validateDates(request.startDate(), request.endDate());
         trip.update(request.name().trim(), clean(request.description()), request.destination().trim(), request.startDate(), request.endDate(), request.visibility() == null ? trip.getVisibility() : request.visibility(), request.budget(), request.currency().toUpperCase());
-        return TripResponse.from(trips.save(trip));
+        trips.save(trip); search.indexTrip(trip); return TripResponse.from(trip);
     }
     @DeleteMapping("/trips/{tripId}") @ResponseStatus(HttpStatus.NO_CONTENT) public void delete(@PathVariable UUID tripId, Authentication auth) {
-        Trip trip = service.requireTrip(tripId, userId(auth)); service.requireOwner(service.requireMember(tripId, userId(auth))); trips.delete(trip);
+        Trip trip = service.requireTrip(tripId, userId(auth)); service.requireOwner(service.requireMember(tripId, userId(auth))); trips.delete(trip); search.deleteTrip(tripId);
     }
     @PostMapping("/trips/{tripId}/archive") public TripResponse archive(@PathVariable UUID tripId, Authentication auth) {
-        Trip trip = service.requireTrip(tripId, userId(auth)); service.requireOwner(service.requireMember(tripId, userId(auth))); trip.archive(); return TripResponse.from(trips.save(trip));
+        Trip trip = service.requireTrip(tripId, userId(auth)); service.requireOwner(service.requireMember(tripId, userId(auth))); trip.archive(); trips.save(trip); search.indexTrip(trip); return TripResponse.from(trip);
     }
     @GetMapping("/trips/{tripId}/members") public List<MemberResponse> members(@PathVariable UUID tripId, Authentication auth) {
         service.requireTrip(tripId, userId(auth));

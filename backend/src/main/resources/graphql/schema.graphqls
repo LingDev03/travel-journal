@@ -1,0 +1,27 @@
+type Query {
+  tripDashboard(tripId: ID!): TripDashboard!
+}
+
+type TripDashboard {
+  trip: TripSummary!
+  members: [MemberSummary!]!
+  itinerary: [DaySummary!]!
+  expenseSummary: ExpenseSummary!
+  recentJournalEntries: [JournalSummary!]!
+}
+
+type TripSummary {
+  id: ID!
+  name: String!
+  destination: String!
+  startDate: String!
+  endDate: String!
+  status: String!
+  currency: String!
+  budget: Float
+}
+type MemberSummary { id: ID!, displayName: String!, role: String! }
+type ActivitySummary { id: ID!, title: String!, startTime: String, endTime: String, category: String!, locationName: String, latitude: Float, longitude: Float }
+type DaySummary { date: String!, activities: [ActivitySummary!]! }
+type ExpenseSummary { totalExpense: Float!, totalBudget: Float, remainingBudget: Float, currency: String! }
+type JournalSummary { id: ID!, title: String!, entryDate: String!, authorName: String!, photoCount: Int! }

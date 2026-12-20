@@ -2,6 +2,7 @@ package com.traveljournal.journal;
 
 import com.traveljournal.trip.Trip;
 import com.traveljournal.trip.TripService;
+import com.traveljournal.search.SearchIndexService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -17,21 +18,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController @RequestMapping("/api/v1")
 public class JournalController {
-    private final TripService trips; private final JournalEntryRepository entries; private final JournalMediaRepository links; private final MediaRepository media;
-    public JournalController(TripService trips,JournalEntryRepository entries,JournalMediaRepository links,MediaRepository media){this.trips=trips;this.entries=entries;this.links=links;this.media=media;}
+    private final TripService trips; private final JournalEntryRepository entries; private final JournalMediaRepository links; private final MediaRepository media; private final SearchIndexService search;
+    public JournalController(TripService trips,JournalEntryRepository entries,JournalMediaRepository links,MediaRepository media,SearchIndexService search){this.trips=trips;this.entries=entries;this.links=links;this.media=media;this.search=search;}
     public record JournalRequest(@NotBlank @Size(max=160) String title,@NotBlank @Size(max=30000) String content,@NotNull LocalDate entryDate,JournalEntry.Visibility visibility){}
     public record MediaView(String id,String uploadedBy,String fileName,String mimeType,long fileSize,String contentUrl){}
     public record JournalView(String id,String tripId,String authorId,String title,String content,LocalDate entryDate,JournalEntry.Visibility visibility,List<MediaView> photos){}
     @GetMapping("/trips/{tripId}/journal") @Transactional(readOnly=true)
     public List<JournalView> list(@PathVariable UUID tripId,Authentication auth){trips.requireTrip(tripId,uid(auth));return entries.findByTripIdOrderByEntryDateDescCreatedAtDesc(tripId).stream().filter(e->canView(e,uid(auth))).map(this::view).toList();}
     @PostMapping("/trips/{tripId}/journal") @ResponseStatus(HttpStatus.CREATED) @Transactional
-    public JournalView create(@PathVariable UUID tripId,@Valid @RequestBody JournalRequest request,Authentication auth){Trip trip=trips.requireTrip(tripId,uid(auth));validDate(trip,request.entryDate());var entry=entries.save(new JournalEntry(tripId,uid(auth),request.title().trim(),request.content().trim(),request.entryDate(),request.visibility()==null?JournalEntry.Visibility.TRIP:request.visibility()));return view(entry);}
+    public JournalView create(@PathVariable UUID tripId,@Valid @RequestBody JournalRequest request,Authentication auth){Trip trip=trips.requireTrip(tripId,uid(auth));validDate(trip,request.entryDate());var entry=entries.save(new JournalEntry(tripId,uid(auth),request.title().trim(),request.content().trim(),request.entryDate(),request.visibility()==null?JournalEntry.Visibility.TRIP:request.visibility()));search.indexJournal(entry);return view(entry);}
     @GetMapping("/journal/{entryId}") @Transactional(readOnly=true)
     public JournalView get(@PathVariable UUID entryId,Authentication auth){return view(requireVisible(entryId,uid(auth)));}
     @PutMapping("/journal/{entryId}") @Transactional
-    public JournalView update(@PathVariable UUID entryId,@Valid @RequestBody JournalRequest request,Authentication auth){var entry=requireVisible(entryId,uid(auth));Trip trip=trips.requireTrip(entry.getTripId(),uid(auth));requireCanEdit(entry,uid(auth));validDate(trip,request.entryDate());entry.update(request.title().trim(),request.content().trim(),request.entryDate(),request.visibility()==null?entry.getVisibility():request.visibility());return view(entries.save(entry));}
+    public JournalView update(@PathVariable UUID entryId,@Valid @RequestBody JournalRequest request,Authentication auth){var entry=requireVisible(entryId,uid(auth));Trip trip=trips.requireTrip(entry.getTripId(),uid(auth));requireCanEdit(entry,uid(auth));validDate(trip,request.entryDate());entry.update(request.title().trim(),request.content().trim(),request.entryDate(),request.visibility()==null?entry.getVisibility():request.visibility());entries.save(entry);search.indexJournal(entry);return view(entry);}
     @DeleteMapping("/journal/{entryId}") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional
-    public void delete(@PathVariable UUID entryId,Authentication auth){var entry=requireVisible(entryId,uid(auth));requireCanEdit(entry,uid(auth));entries.delete(entry);}
+    public void delete(@PathVariable UUID entryId,Authentication auth){var entry=requireVisible(entryId,uid(auth));requireCanEdit(entry,uid(auth));entries.delete(entry);search.deleteJournal(entryId);}
     @PostMapping("/journal/{entryId}/media/{mediaId}") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional
     public void attach(@PathVariable UUID entryId,@PathVariable UUID mediaId,Authentication auth){var entry=requireVisible(entryId,uid(auth));requireCanEdit(entry,uid(auth));var photo=media.findByIdAndTripId(mediaId,entry.getTripId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Photo not found"));if(!links.existsByJournalEntryIdAndMediaId(entryId,mediaId))links.save(new JournalMedia(entryId,photo.getId(),links.findByJournalEntryIdOrderBySortOrderAsc(entryId).size()));}
     @DeleteMapping("/journal/{entryId}/media/{mediaId}") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional
