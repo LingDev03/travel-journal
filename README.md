@@ -33,9 +33,16 @@ The local database defaults are intentionally for development only. Set `DATABAS
 - `PATCH /api/v1/trips/{tripId}/members/{userId}/role` — set Admin/Member role (Owner)
 - `POST /api/v1/trips/{tripId}/leave` — leave trip (non-owner)
 - `POST /api/v1/trips/{tripId}/archive` — archive trip (Owner)
+- `GET /api/v1/trips/{tripId}/itinerary` — list days and activities in the itinerary
+- `POST /api/v1/trips/{tripId}/itinerary/days` — add a day inside trip date range
+- `DELETE /api/v1/itinerary/days/{dayId}` — remove a day and its activities
+- `POST /api/v1/itinerary/days/{dayId}/activities` — add an activity
+- `PUT/DELETE /api/v1/activities/{activityId}` — edit/move or delete an activity
+- `GET /api/v1/trips/{tripId}/locations?q=...` — list/search saved trip places
+- `POST /api/v1/trips/{tripId}/locations` — save a place with coordinates
 
 Passwords are hashed with BCrypt. The API is stateless and validates signed JWTs. Flyway owns schema creation; Hibernate checks the schema instead of mutating it. CORS defaults to the local Vite origin.
 
 ## Current scope
 
-The web app supports trip creation, trip lists, trip detail, member lists, copied invitation links, and basic member removal. Invitation email delivery, email verification, refresh-token flow, password reset delivery, avatar upload, trip duplication, transfer of ownership, and activity/journal/expense features remain future work.
+The web app supports trip creation, trip lists, trip detail, member lists, copied invitation links, basic member removal, itinerary days and activities, conflict warnings, and an OpenStreetMap view of saved places. Places can be searched within a trip and saved with coordinates; external address geocoding is not connected yet. Invitation email delivery, email verification, refresh-token flow, password reset delivery, avatar upload, trip duplication, transfer of ownership, journal/expense features, and external geocoding remain future work.
