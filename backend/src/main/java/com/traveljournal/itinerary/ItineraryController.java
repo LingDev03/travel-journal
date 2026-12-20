@@ -54,6 +54,7 @@ public class ItineraryController {
     @PostMapping("/trips/{tripId}/itinerary/days") @ResponseStatus(HttpStatus.CREATED) @Transactional
     public DayView addDay(@PathVariable UUID tripId, @Valid @RequestBody DayRequest request, Authentication auth) {
         Trip trip = trips.requireTrip(tripId, userId(auth));
+        if (request.sortOrder() != null && request.sortOrder() < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sort order cannot be negative");
         if (request.date().isBefore(trip.getStartDate()) || request.date().isAfter(trip.getEndDate())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Itinerary day must fall within the trip dates");
         if (days.findByTripIdAndDate(tripId, request.date()).isPresent()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This itinerary day already exists");
         int order = request.sortOrder() == null ? days.findByTripIdOrderByDateAscSortOrderAsc(tripId).size() : request.sortOrder();
@@ -95,12 +96,12 @@ public class ItineraryController {
         Activity activity = activities.findById(activityId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Activity not found"));
         ItineraryDay currentDay = days.findById(activity.getItineraryDayId()).orElseThrow(); trips.requireTrip(currentDay.getTripId(), userId(auth));
         ItineraryDay targetDay = request.dayId() == null ? currentDay : days.findByIdAndTripId(request.dayId(), currentDay.getTripId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Target day must belong to the same trip"));
+        if (request.sortOrder() != null && request.sortOrder() < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sort order cannot be negative");
         validateTimes(request.startTime(), request.endTime()); Location location = validateLocation(currentDay.getTripId(), request.locationId());
         int order = request.sortOrder() == null ? activity.getSortOrder() : request.sortOrder();
         activity.update(location == null ? null : location.getId(), request.title().trim(), clean(request.description()), request.startTime(), request.endTime(), category(request.category()), request.estimatedCost(), clean(request.notes()), order);
-        if (!targetDay.getId().equals(currentDay.getId())) {
-            activities.delete(activity); activity = activities.save(new Activity(targetDay.getId(), location == null ? null : location.getId(), request.title().trim(), clean(request.description()), request.startTime(), request.endTime(), category(request.category()), request.estimatedCost(), clean(request.notes()), activity.getCreatedBy(), order));
-        } else activity = activities.save(activity);
+        if (!targetDay.getId().equals(currentDay.getId())) activity.moveTo(targetDay.getId());
+        activity = activities.save(activity);
         search.indexActivity(activity, targetDay);
         activityFeed.record(currentDay.getTripId(), userId(auth), "ACTIVITY_UPDATED", "activity", activity.getId(), java.util.Map.of("title", activity.getTitle(), "date", targetDay.getDate().toString()));
         return activityView(activity, activities.findByItineraryDayIdOrderBySortOrderAscStartTimeAsc(targetDay.getId()));

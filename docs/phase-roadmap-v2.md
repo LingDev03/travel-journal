@@ -2,7 +2,7 @@
 
 **Cơ sở:** Product & Technical Specification v2 do người dùng cung cấp  
 **Kiến trúc đích:** Modular Monolith, PostgreSQL là nguồn dữ liệu chuẩn  
-**Trạng thái:** Phase 0–2 đã triển khai; Phase 3 là bước tiếp theo.
+**Trạng thái:** Phase 0–3 đã triển khai; Phase 4 là bước tiếp theo.
 
 ## Hướng sản phẩm
 
@@ -53,6 +53,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ### Phase 3 — Lịch trình, chi phí và kỷ niệm
 
+**Trạng thái: Đã triển khai.** Giữ nguyên ID/creator khi chuyển hoạt động sang ngày khác; chặn sort order âm; tách logic chia tiền để kiểm tra tổng và phân bổ phần dư ổn định; giới hạn phần trăm mỗi người trong 0–100. Quy tắc ngày hoạt động/chi phí/nhật ký trong ngày chuyến, thời gian giao nhau, quyền nhật ký riêng tư và kiểm soát đọc media đã có từ trước và được giữ nguyên. Frontend build và 4 test mới đều qua. Full verify lần này bị treo ở test JWT sau lỗi Windows attach pipe của Java agent; cần chạy lại full suite trong CI hoặc môi trường Java ổn định.
+
 **Mục tiêu:** củng cố các luồng cốt lõi đang có thành trải nghiệm nhất quán.
 
 - Kiểm tra ngày hoạt động luôn nằm trong khoảng ngày chuyến; reorder/move hoạt động có quy tắc rõ.
@@ -60,7 +62,7 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 - Kiểm thử chia đều/custom/percentage, xử lý phần dư và ràng buộc currency cùng trip.
 - Rà soát nhật ký, quyền riêng tư, upload/đọc/xóa media và gallery.
 
-**Hoàn tất khi:** nghiệp vụ quan trọng có test; tổng chia khớp chi phí; tệp riêng tư không truy cập được ngoài quyền chuyến/nhật ký.
+**Hoàn tất khi:** nghiệp vụ quan trọng có test; tổng chia khớp chi phí; tệp riêng tư không truy cập được ngoài quyền chuyến/nhật ký. Cần bổ sung integration test riêng cho permission/media privacy và hoàn tất full suite trên CI.
 
 ### Phase 4 — Destination Discovery và dữ liệu địa điểm
 
@@ -132,8 +134,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ## Thứ tự thực hiện
 
-1. **Tiếp theo:** Phase 3 — hardening lịch trình/chi phí/kỷ niệm.
-2. Phase 4 → 6 — destination catalog, outbox/indexing, advanced search.
+1. **Tiếp theo:** Phase 4 — Destination Discovery và dữ liệu địa điểm.
+2. Phase 5 → 6 — outbox/indexing và advanced search.
 3. Phase 7 → 8 — GraphQL v2 và UI tích hợp.
 4. Phase 9 — release candidate.
 

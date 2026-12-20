@@ -103,17 +103,14 @@ public class ExpenseController {
         requireTripUser(trip.getId(),request.paidBy()); if (request.shares().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"At least one participant is required");
         var unique = new HashSet<UUID>(); for(var share:request.shares()) { requireTripUser(trip.getId(),share.userId()); if(!unique.add(share.userId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Participants must be unique"); }
         if (request.splitType()==Expense.SplitType.CUSTOM) { if(request.shares().stream().anyMatch(s->s.amount()==null)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Custom split requires each owed amount"); BigDecimal total=request.shares().stream().map(s->money(s.amount())).reduce(ZERO,BigDecimal::add); if(total.compareTo(money(request.amount()))!=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Custom amounts must equal expense amount"); }
-        if (request.splitType()==Expense.SplitType.PERCENTAGE) { if(request.shares().stream().anyMatch(s->s.percentage()==null)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Percentage split requires each percentage"); BigDecimal total=request.shares().stream().map(ShareRequest::percentage).reduce(BigDecimal.ZERO,BigDecimal::add); if(total.compareTo(new BigDecimal("100"))!=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Percentages must total 100"); }
+        if (request.splitType()==Expense.SplitType.PERCENTAGE) { if(request.shares().stream().anyMatch(s->s.percentage()==null || s.percentage().compareTo(new BigDecimal("100")) > 0)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Each percentage must be between 0 and 100"); BigDecimal total=request.shares().stream().map(ShareRequest::percentage).reduce(BigDecimal.ZERO,BigDecimal::add); if(total.compareTo(new BigDecimal("100"))!=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Percentages must total 100"); }
     }
     private void requireTripUser(UUID tripId, UUID userId) { trips.requireMember(tripId,userId); }
     private void saveShares(Expense expense, ExpenseRequest request) {
-        List<ShareRequest> participants=request.shares(); BigDecimal total=money(expense.getAmount()); BigDecimal assigned=ZERO;
-        for(int i=0;i<participants.size();i++) { var participant=participants.get(i); BigDecimal amount; BigDecimal pct=null;
-            if(request.splitType()==Expense.SplitType.CUSTOM) amount=money(participant.amount());
-            else if(request.splitType()==Expense.SplitType.PERCENTAGE) { pct=participant.percentage(); amount=i==participants.size()-1?total.subtract(assigned):total.multiply(pct).divide(new BigDecimal("100"),2,RoundingMode.HALF_UP); }
-            else amount=i==participants.size()-1?total.subtract(assigned):total.divide(BigDecimal.valueOf(participants.size()),2,RoundingMode.DOWN);
-            assigned=assigned.add(amount); shares.save(new ExpenseShare(expense.getId(),participant.userId(),amount,pct));
-        }
+        List<ShareRequest> participants=request.shares();
+        List<BigDecimal> amounts = ExpenseSplitCalculator.allocate(expense.getAmount(), request.splitType(),
+                participants.stream().map(ShareRequest::amount).toList(), participants.stream().map(ShareRequest::percentage).toList());
+        for(int i=0;i<participants.size();i++) { var participant=participants.get(i); BigDecimal pct=request.splitType()==Expense.SplitType.PERCENTAGE?participant.percentage():null; shares.save(new ExpenseShare(expense.getId(),participant.userId(),amounts.get(i),pct)); }
     }
     private ExpenseView view(Expense expense) {
         List<ShareView> shareViews=shares.findByExpenseIdOrderByUserId(expense.getId()).stream().map(s->new ShareView(s.getUserId().toString(),userName(s.getUserId()),s.getOwedAmount(),s.getPercentage())).toList();

@@ -34,6 +34,7 @@ public class Activity {
         this.locationId = locationId; this.title = title; this.description = description; this.startTime = startTime;
         this.endTime = endTime; this.category = category; this.estimatedCost = estimatedCost; this.notes = notes; this.sortOrder = sortOrder;
     }
+    public void moveTo(UUID dayId) { this.itineraryDayId = dayId; }
     public UUID getId() { return id; } public UUID getItineraryDayId() { return itineraryDayId; } public UUID getLocationId() { return locationId; }
     public UUID getCreatedBy() { return createdBy; }
     public String getTitle() { return title; } public String getDescription() { return description; } public LocalTime getStartTime() { return startTime; }
