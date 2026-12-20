@@ -5,5 +5,6 @@ import App from './App'
 import './style.css'
 import './phase2.css'
 import './phase3.css'
+import './phase4.css'
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>)

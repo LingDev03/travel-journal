@@ -7,6 +7,12 @@ export type Invitation = { tripId: string; email: string; role: string; token: s
 export type Location = { id: string; name: string; address: string | null; latitude: number; longitude: number; category: string }
 export type Activity = { id: string; dayId: string; locationId: string | null; title: string; description: string | null; startTime: string | null; endTime: string | null; category: string; estimatedCost: number | null; notes: string | null; sortOrder: number; location: Location | null; timeConflict: boolean }
 export type ItineraryDay = { id: string; date: string; title: string | null; description: string | null; sortOrder: number; activities: Activity[] }
+export type ExpenseShare = { userId: string; displayName: string; owedAmount: number; percentage: number | null }
+export type Expense = { id: string; title: string; amount: number; currency: string; category: string; paidBy: string; paidByName: string; expenseDate: string; description: string | null; splitType: 'EQUAL' | 'CUSTOM' | 'PERCENTAGE'; createdBy: string; shares: ExpenseShare[] }
+export type ExpenseSummary = { currency: string; totalExpenses: number; totalBudget: number | null; remainingBudget: number | null; expenseCount: number; byCategory: Record<string, number>; byMember: { userId: string; displayName: string; amount: number }[] }
+export type Settlement = { fromUserId: string; fromName: string; toUserId: string; toName: string; amount: number; currency: string }
+export type JournalPhoto = { id: string; uploadedBy: string; fileName: string; mimeType: string; fileSize: number; contentUrl: string }
+export type JournalEntry = { id: string; tripId: string; authorId: string; title: string; content: string; entryDate: string; visibility: 'TRIP' | 'PRIVATE'; photos: JournalPhoto[] }
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const response = await fetch(`${API}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } })
@@ -35,3 +41,25 @@ export const addLocation = (token: string, tripId: string, data: Omit<Location, 
 export const addActivity = (token: string, dayId: string, data: Partial<Activity> & Pick<Activity, 'title'>) => request<Activity>(`/itinerary/days/${dayId}/activities`, { method: 'POST', body: JSON.stringify(data) }, token)
 export const updateActivity = (token: string, activityId: string, data: Partial<Activity> & Pick<Activity, 'title'>) => request<Activity>(`/activities/${activityId}`, { method: 'PUT', body: JSON.stringify(data) }, token)
 export const deleteActivity = (token: string, activityId: string) => request<void>(`/activities/${activityId}`, { method: 'DELETE' }, token)
+export const listExpenses = (token: string, tripId: string) => request<Expense[]>(`/trips/${tripId}/expenses`, {}, token)
+export const getExpenseSummary = (token: string, tripId: string) => request<ExpenseSummary>(`/trips/${tripId}/expenses/summary`, {}, token)
+export const getSettlement = (token: string, tripId: string) => request<Settlement[]>(`/trips/${tripId}/expenses/settlement`, {}, token)
+export const createExpense = (token: string, tripId: string, data: { title: string; amount: number; currency: string; category: string; paidBy: string; expenseDate: string; description?: string; splitType: Expense['splitType']; shares: { userId: string; amount?: number; percentage?: number }[] }) => request<Expense>(`/trips/${tripId}/expenses`, { method: 'POST', body: JSON.stringify(data) }, token)
+export const updateExpense = (token: string, expenseId: string, data: { title: string; amount: number; currency: string; category: string; paidBy: string; expenseDate: string; description?: string; splitType: Expense['splitType']; shares: { userId: string; amount?: number; percentage?: number }[] }) => request<Expense>(`/expenses/${expenseId}`, { method: 'PUT', body: JSON.stringify(data) }, token)
+export const deleteExpense = (token: string, expenseId: string) => request<void>(`/expenses/${expenseId}`, { method: 'DELETE' }, token)
+export const listJournal = (token: string, tripId: string) => request<JournalEntry[]>(`/trips/${tripId}/journal`, {}, token)
+export const createJournal = (token: string, tripId: string, data: { title: string; content: string; entryDate: string; visibility: JournalEntry['visibility'] }) => request<JournalEntry>(`/trips/${tripId}/journal`, { method: 'POST', body: JSON.stringify(data) }, token)
+export const updateJournal = (token: string, entryId: string, data: { title: string; content: string; entryDate: string; visibility: JournalEntry['visibility'] }) => request<JournalEntry>(`/journal/${entryId}`, { method: 'PUT', body: JSON.stringify(data) }, token)
+export const deleteJournal = (token: string, entryId: string) => request<void>(`/journal/${entryId}`, { method: 'DELETE' }, token)
+export const uploadPhoto = async (token: string, tripId: string, file: File) => {
+  const form = new FormData(); form.append('file', file)
+  const response = await fetch(`${API}/trips/${tripId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form })
+  const body = await response.json().catch(() => ({})); if (!response.ok) throw new Error(body.message ?? 'Không thể tải ảnh lên'); return body as JournalPhoto
+}
+export const attachPhoto = (token: string, entryId: string, photoId: string) => request<void>(`/journal/${entryId}/media/${photoId}`, { method: 'POST' }, token)
+export const deletePhoto = (token: string, photoId: string) => request<void>(`/media/${photoId}`, { method: 'DELETE' }, token)
+export async function loadPhoto(token: string, photo: JournalPhoto) {
+  const response = await fetch(`${API}${photo.contentUrl.replace('/api/v1','')}`, { headers: { Authorization: `Bearer ${token}` } })
+  if (!response.ok) throw new Error('Không tải được ảnh')
+  return URL.createObjectURL(await response.blob())
+}
