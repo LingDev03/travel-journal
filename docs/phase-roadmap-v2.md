@@ -2,7 +2,7 @@
 
 **Cơ sở:** Product & Technical Specification v2 do người dùng cung cấp  
 **Kiến trúc đích:** Modular Monolith, PostgreSQL là nguồn dữ liệu chuẩn  
-**Trạng thái:** Phase 0–3 đã triển khai; Phase 4 là bước tiếp theo.
+**Trạng thái:** Phase 0–4 đã triển khai; Phase 5 là bước tiếp theo.
 
 ## Hướng sản phẩm
 
@@ -65,6 +65,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 **Hoàn tất khi:** nghiệp vụ quan trọng có test; tổng chia khớp chi phí; tệp riêng tư không truy cập được ngoài quyền chuyến/nhật ký. Cần bổ sung integration test riêng cho permission/media privacy và hoàn tất full suite trên CI.
 
 ### Phase 4 — Destination Discovery và dữ liệu địa điểm
+
+**Trạng thái: Đã triển khai.** Thêm migration V7 và catalog seed 16 địa điểm Việt Nam/Nhật Bản; entity/repository/API tìm theo từ khóa, city/country/category, chi tiết, yêu thích cá nhân, và thêm destination vào `Location` thuộc trip. Giao diện Khám phá có bộ lọc, yêu thích, bản đồ và chọn chuyến để thêm địa điểm. Frontend build và backend package đều qua; chưa chạy migration trên database vì PostgreSQL cục bộ tại `localhost:5432` hiện không chạy.
 
 **Mục tiêu:** tách khái niệm địa điểm du lịch có thể khám phá khỏi `Location` thuộc chuyến đi.
 
@@ -134,8 +136,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ## Thứ tự thực hiện
 
-1. **Tiếp theo:** Phase 4 — Destination Discovery và dữ liệu địa điểm.
-2. Phase 5 → 6 — outbox/indexing và advanced search.
+1. **Tiếp theo:** Phase 5 — Elasticsearch indexing và đồng bộ tin cậy.
+2. Phase 6 — advanced search.
 3. Phase 7 → 8 — GraphQL v2 và UI tích hợp.
 4. Phase 9 — release candidate.
 
