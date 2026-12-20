@@ -18,6 +18,13 @@ Travel Journal is a personal and group trip planner. Implemented so far: the app
 
 The local database defaults are intentionally for development only. Set `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and a strong `JWT_SECRET` before using a shared environment. The default token lifetime is two hours.
 
+## Build and error responses
+
+- Run backend checks with `mvn verify` from `backend`.
+- Run frontend checks with `npm ci` and `npm run build` from `frontend`.
+- GitHub Actions runs both checks on pushes to `main`/`master` and on pull requests.
+- API errors use `{ code, message, details, requestId, timestamp }`. Validation failures include field-level `details`; `X-Request-Id` is returned on responses and can be supplied by a caller using letters, numbers, and hyphens (up to 64 characters).
+
 ## Phase 1 API
 
 - `POST /api/v1/auth/register` — `{ "email", "password", "displayName" }`

@@ -29,6 +29,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 **Mục tiêu:** làm cho các module hiện có có thể mở rộng an toàn.
 
+**Tiến độ:** đã triển khai contract lỗi/request ID, test nền và workflow CI. Test PostgreSQL Testcontainers có trong build; lần chạy local hiện bị skip do Docker API trên Windows không được Testcontainers nhận diện, CI Linux sẽ chạy bước này.
+
 - Rà soát cấu trúc module backend (`auth`, `user`, `trip`, `itinerary`, `expense`, `journal`, `search`, `graphql`, `infrastructure`).
 - Chuẩn hóa lỗi API, validation, logging và cấu hình môi trường; giữ secret ngoài repo.
 - Thêm test nền cho service, repository, REST security và migration; CI chạy build và test.
