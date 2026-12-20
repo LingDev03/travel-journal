@@ -73,7 +73,7 @@ public class ItineraryController {
         var result = q == null || q.isBlank() ? locations.findByTripIdOrderByNameAsc(tripId) : locations.findByTripIdAndNameContainingIgnoreCaseOrderByNameAsc(tripId, q.trim());
         return result.stream().map(LocationView::from).toList();
     }
-    @PostMapping("/trips/{tripId}/locations") @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping("/trips/{tripId}/locations") @ResponseStatus(HttpStatus.CREATED) @Transactional
     public LocationView addLocation(@PathVariable UUID tripId, @Valid @RequestBody LocationRequest request, Authentication auth) {
         trips.requireTrip(tripId, userId(auth));
         if (request.latitude() < -90 || request.latitude() > 90 || request.longitude() < -180 || request.longitude() > 180) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coordinates are outside valid ranges");
@@ -106,7 +106,7 @@ public class ItineraryController {
         activityFeed.record(currentDay.getTripId(), userId(auth), "ACTIVITY_UPDATED", "activity", activity.getId(), java.util.Map.of("title", activity.getTitle(), "date", targetDay.getDate().toString()));
         return activityView(activity, activities.findByItineraryDayIdOrderBySortOrderAscStartTimeAsc(targetDay.getId()));
     }
-    @DeleteMapping("/activities/{activityId}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    @DeleteMapping("/activities/{activityId}") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional
     public void deleteActivity(@PathVariable UUID activityId, Authentication auth) {
         Activity activity = activities.findById(activityId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Activity not found"));
         ItineraryDay day = days.findById(activity.getItineraryDayId()).orElseThrow(); trips.requireTrip(day.getTripId(), userId(auth)); activityFeed.record(day.getTripId(), userId(auth), "ACTIVITY_DELETED", "activity", activityId, java.util.Map.of("title", activity.getTitle())); activities.delete(activity); search.deleteActivity(activityId);

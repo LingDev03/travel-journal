@@ -2,7 +2,7 @@
 
 **Cơ sở:** Product & Technical Specification v2 do người dùng cung cấp  
 **Kiến trúc đích:** Modular Monolith, PostgreSQL là nguồn dữ liệu chuẩn  
-**Trạng thái:** Phase 0–4 đã triển khai; Phase 5 là bước tiếp theo.
+**Trạng thái:** Phase 0–5 đã triển khai; Phase 6 là bước tiếp theo.
 
 ## Hướng sản phẩm
 
@@ -79,6 +79,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ### Phase 5 — Elasticsearch indexing và đồng bộ tin cậy
 
+**Trạng thái: Đã triển khai.** Thêm outbox PostgreSQL V8, worker có lock transaction, retry exponential backoff, failed event tracking và thao tác requeue; các mutation trip/location/activity/journal ghi outbox trong transaction. Tạo concrete index generation `v2-000001` cùng aliases, explicit mappings cho nội dung chuyến và catalog, bootstrap/rebuild từ PostgreSQL. Backend package và test outbox chạy qua. Chưa xác nhận migration/worker end-to-end vì Docker Desktop pipe bị từ chối và PostgreSQL cục bộ không chạy.
+
 **Mục tiêu:** nâng Search Service lên đúng kiến trúc v2.
 
 - Versioned index và aliases cho `destinations`, `trips`, `activities`, `journal_entries`; explicit mappings/analyzer.
@@ -136,9 +138,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ## Thứ tự thực hiện
 
-1. **Tiếp theo:** Phase 5 — Elasticsearch indexing và đồng bộ tin cậy.
-2. Phase 6 — advanced search.
-3. Phase 7 → 8 — GraphQL v2 và UI tích hợp.
-4. Phase 9 — release candidate.
+1. **Tiếp theo:** Phase 6 — tìm kiếm nâng cao và bản đồ khám phá.
+2. Phase 7 → 8 — GraphQL v2 và UI tích hợp.
+3. Phase 9 — release candidate.
 
 Mỗi phase được triển khai/commit riêng; trước khi bắt đầu phase tiếp theo, ghi lại deliverable, thay đổi schema/API, kiểm tra đã chạy và phần còn thiếu. Các file trong `sources/` là tài liệu đồng bộ chỉ đọc.

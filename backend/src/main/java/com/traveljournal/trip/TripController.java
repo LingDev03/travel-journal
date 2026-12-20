@@ -47,17 +47,17 @@ public class TripController {
         search.indexTrip(trip); return TripResponse.from(trip);
     }
     @GetMapping("/trips/{tripId}") public TripResponse get(@PathVariable UUID tripId, Authentication auth) { return TripResponse.from(service.requireTrip(tripId, userId(auth))); }
-    @PutMapping("/trips/{tripId}") public TripResponse update(@PathVariable UUID tripId, @Valid @RequestBody TripRequest request, Authentication auth) {
+    @PutMapping("/trips/{tripId}") @Transactional public TripResponse update(@PathVariable UUID tripId, @Valid @RequestBody TripRequest request, Authentication auth) {
         Trip trip = service.requireTrip(tripId, userId(auth)); TripMember actor = service.requireMember(tripId, userId(auth)); service.requireManager(actor);
         if (request.tripType() != trip.getTripType()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trip type cannot be changed after creation");
         validateDates(request.startDate(), request.endDate());
         trip.update(request.name().trim(), clean(request.description()), request.destination().trim(), request.startDate(), request.endDate(), request.visibility() == null ? trip.getVisibility() : request.visibility(), request.budget(), request.currency().toUpperCase());
         trips.save(trip); search.indexTrip(trip); activityFeed.record(tripId, userId(auth), "TRIP_UPDATED", "trip", tripId, java.util.Map.of("name", trip.getName())); return TripResponse.from(trip);
     }
-    @DeleteMapping("/trips/{tripId}") @ResponseStatus(HttpStatus.NO_CONTENT) public void delete(@PathVariable UUID tripId, Authentication auth) {
+    @DeleteMapping("/trips/{tripId}") @ResponseStatus(HttpStatus.NO_CONTENT) @Transactional public void delete(@PathVariable UUID tripId, Authentication auth) {
         Trip trip = service.requireTrip(tripId, userId(auth)); service.requireOwner(service.requireMember(tripId, userId(auth))); trips.delete(trip); search.deleteTrip(tripId);
     }
-    @PostMapping("/trips/{tripId}/archive") public TripResponse archive(@PathVariable UUID tripId, Authentication auth) {
+    @PostMapping("/trips/{tripId}/archive") @Transactional public TripResponse archive(@PathVariable UUID tripId, Authentication auth) {
         Trip trip = service.requireTrip(tripId, userId(auth)); service.requireOwner(service.requireMember(tripId, userId(auth))); trip.archive(); trips.save(trip); search.indexTrip(trip); activityFeed.record(tripId, userId(auth), "TRIP_ARCHIVED", "trip", tripId, java.util.Map.of("name", trip.getName())); return TripResponse.from(trip);
     }
     @PostMapping("/trips/{tripId}/duplicate") @ResponseStatus(HttpStatus.CREATED) @Transactional
