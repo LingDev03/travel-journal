@@ -7,3 +7,6 @@ frontend/tsconfig.tsbuildinfo
 .idea/
 .vscode/
 *.log
+scripts/
+
+
