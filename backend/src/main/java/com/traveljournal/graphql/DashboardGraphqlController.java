@@ -60,7 +60,7 @@ public class DashboardGraphqlController {
         var result=search.searchDestinations(clean(q),clean(city),clean(country),clean(category),clean(tag),null,null,null,null,null,null,null,safePage,safeSize,"relevance");
         var ids=result.ids().stream().map(UUID::fromString).toList();var byId=destinations.findByIdInOrderByCountryAscCityAscNameAsc(ids).stream().collect(java.util.stream.Collectors.toMap(Destination::getId,d->d));
         var favoriteIds=favorites.findByUserId(actor).stream().map(DestinationFavorite::getDestinationId).collect(java.util.stream.Collectors.toSet());
-        var rows=ids.stream().map(byId::get).filter(java.util.Objects::nonNull).map(d->new DestinationController.DestinationView(d.getId().toString(),d.getName(),d.getDescription(),d.getAddress(),d.getCity(),d.getCountry(),d.getCategory(),d.getLatitude(),d.getLongitude(),d.getTags(),d.getImageUrl(),d.getSource(),favoriteIds.contains(d.getId()))).toList();
+        var rows=ids.stream().map(byId::get).filter(java.util.Objects::nonNull).map(d->new DestinationController.DestinationView(d.getId().toString(),d.getName(),d.getDescription(),d.getEditorialReview(),d.getRecommendedMenu(),d.getAddress(),d.getCity(),d.getCountry(),d.getCategory(),d.getLatitude(),d.getLongitude(),d.getTags(),d.getImageUrl(),d.getSource(),favoriteIds.contains(d.getId()))).toList();
         return new DestinationPage(rows,result.total(),safePage,safeSize,result.categories(),result.cities(),result.countries(),result.tags());
     }
     private String clean(String value){return value==null||value.isBlank()?null:value.trim();}

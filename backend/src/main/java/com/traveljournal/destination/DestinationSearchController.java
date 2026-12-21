@@ -55,7 +55,7 @@ public class DestinationSearchController {
         UUID userId = (UUID) auth.getPrincipal();
         Set<UUID> favoriteIds = favorites.findByUserId(userId).stream().map(DestinationFavorite::getDestinationId).collect(Collectors.toSet());
         List<DestinationController.DestinationView> result = indexPage.ids().stream().map(rows::get).filter(java.util.Objects::nonNull)
-                .map(d -> new DestinationController.DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getAddress(), d.getCity(), d.getCountry(), d.getCategory(), d.getLatitude(), d.getLongitude(), d.getTags(), d.getImageUrl(), d.getSource(), favoriteIds.contains(d.getId()))).toList();
+                .map(d -> new DestinationController.DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getEditorialReview(), d.getRecommendedMenu(), d.getAddress(), d.getCity(), d.getCountry(), d.getCategory(), d.getLatitude(), d.getLongitude(), d.getTags(), d.getImageUrl(), d.getSource(), favoriteIds.contains(d.getId()))).toList();
         return new ResultPage(result, indexPage.total(), page, size, indexPage.categories(), indexPage.cities(), indexPage.countries(), indexPage.tags());
     }
 
@@ -66,7 +66,7 @@ public class DestinationSearchController {
         Map<String, Destination> rows = destinations.findByIdInOrderByCountryAscCityAscNameAsc(ids.stream().map(UUID::fromString).toList()).stream().collect(Collectors.toMap(d -> d.getId().toString(), d -> d));
         Set<UUID> favoriteIds = favorites.findByUserId((UUID) auth.getPrincipal()).stream().map(DestinationFavorite::getDestinationId).collect(Collectors.toSet());
         return ids.stream().map(rows::get).filter(java.util.Objects::nonNull)
-                .map(d -> new DestinationController.DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getAddress(), d.getCity(), d.getCountry(), d.getCategory(), d.getLatitude(), d.getLongitude(), d.getTags(), d.getImageUrl(), d.getSource(), favoriteIds.contains(d.getId()))).toList();
+                .map(d -> new DestinationController.DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getEditorialReview(), d.getRecommendedMenu(), d.getAddress(), d.getCity(), d.getCountry(), d.getCategory(), d.getLatitude(), d.getLongitude(), d.getTags(), d.getImageUrl(), d.getSource(), favoriteIds.contains(d.getId()))).toList();
     }
 
     static void validateGeo(Double latitude, Double longitude, Double radius, Double north, Double south, Double east, Double west) {

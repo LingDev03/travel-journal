@@ -188,6 +188,7 @@ public class SearchIndexService {
         for (Activity activity : activities.findAll()) days.findById(activity.getItineraryDayId()).ifPresent(day -> writeActivity(activity, day));
         for (JournalEntry journal : journals.findAll()) writeJournal(journal);
         for (Destination destination : destinations.findAll()) writeDestination(destination);
+        for (String index : INDICES) client.indices().refresh(r -> r.index(aliasName(index)));
     }
 
     private void writeTrip(Trip trip) {
@@ -205,10 +206,12 @@ public class SearchIndexService {
         write(new SearchDocument(entry.getId().toString(), entry.getTripId().toString(), "journal", entry.getTitle(), entry.getContent(), null, "JOURNAL", entry.getEntryDate().toString(), entry.getVisibility() == JournalEntry.Visibility.PRIVATE ? entry.getAuthorId().toString() : null, null, null, null, null, null, null, null, entry.getContent(), null, null));
     }
     private void writeDestination(Destination destination) {
-        write(new SearchDocument(destination.getId().toString(), null, "destination", destination.getName(), destination.getDescription(), null, destination.getCategory(), null, null, destination.getCity(), destination.getCountry(), destination.getTags(), destination.getLatitude(), destination.getLongitude(), destination.getId().toString(), destination.getAddress(), destination.getDescription(), destination.getImageUrl(), new SearchDocument.GeoPoint(destination.getLatitude(), destination.getLongitude())));
+        var point = destination.getLatitude() == null || destination.getLongitude() == null ? null : new SearchDocument.GeoPoint(destination.getLatitude(), destination.getLongitude());
+        String searchableText = String.join(" ", java.util.List.of(destination.getDescription() == null ? "" : destination.getDescription(), destination.getRecommendedMenu() == null ? "" : destination.getRecommendedMenu()));
+        write(new SearchDocument(destination.getId().toString(), null, "destination", destination.getName(), searchableText, null, destination.getCategory(), null, null, destination.getCity(), destination.getCountry(), destination.getTags(), destination.getLatitude(), destination.getLongitude(), destination.getId().toString(), destination.getAddress(), searchableText, destination.getImageUrl(), point));
     }
     private void write(SearchDocument document) {
-        try { client.index(i -> i.index(aliasName(indexForType(document.type()))).id(document.id()).document(document).refresh(Refresh.WaitFor)); }
+        try { client.index(i -> i.index(aliasName(indexForType(document.type()))).id(document.id()).document(document)); }
         catch (IOException failure) { throw new IllegalStateException("Could not write search document " + document.id(), failure); }
     }
     private String indexForType(String type) {

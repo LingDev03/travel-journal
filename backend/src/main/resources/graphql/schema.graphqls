@@ -7,7 +7,7 @@ type Query {
 type PersonalOverview { year: Int!, totalTrips: Int!, completedTrips: Int!, upcomingTrips: Int!, destinationCount: Int!, travelDays: Int!, offset: Int!, limit: Int!, hasMore: Boolean!, trips: [YearTrip!]! }
 type YearTrip { id: ID!, name: String!, destination: String!, startDate: String!, endDate: String!, status: String!, completed: Boolean!, destinationCount: Int! }
 type DestinationPage { results: [Destination!]!, total: Int!, page: Int!, size: Int!, categories: [FacetValue!]!, cities: [FacetValue!]!, countries: [FacetValue!]!, tags: [FacetValue!]! }
-type Destination { id: ID!, name: String!, description: String, address: String, city: String!, country: String!, category: String!, latitude: Float!, longitude: Float!, tags: [String!]!, imageUrl: String, source: String!, favorite: Boolean! }
+type Destination { id: ID!, name: String!, description: String, editorialReview: String, recommendedMenu: String, address: String, city: String!, country: String!, category: String!, latitude: Float, longitude: Float, tags: [String!]!, imageUrl: String, source: String!, favorite: Boolean! }
 type FacetValue { value: String!, count: Int! }
 
 type TripDashboard {

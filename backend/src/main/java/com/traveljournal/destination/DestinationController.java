@@ -29,8 +29,8 @@ public class DestinationController {
         this.locations = locations; this.search = search; this.activityFeed = activityFeed;
     }
 
-    public record DestinationView(String id, String name, String description, String address, String city,
-                                  String country, String category, double latitude, double longitude,
+    public record DestinationView(String id, String name, String description, String editorialReview, String recommendedMenu, String address, String city,
+                                  String country, String category, Double latitude, Double longitude,
                                   List<String> tags, String imageUrl, String source, boolean favorite) {}
     public record AddedLocation(String id, String tripId, String destinationId, String name) {}
 
@@ -76,6 +76,7 @@ public class DestinationController {
     public AddedLocation addToTrip(@PathVariable UUID tripId, @PathVariable UUID destinationId, Authentication auth) {
         trips.requireTrip(tripId, uid(auth));
         Destination destination = requireDestination(destinationId);
+        if (destination.getLatitude() == null || destination.getLongitude() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This destination has no verified coordinates yet");
         Location location = locations.save(new Location(tripId, destination.getName(), destination.getAddress(),
                 destination.getLatitude(), destination.getLongitude(), destination.getCategory(), uid(auth)));
         search.indexLocation(location);
@@ -87,7 +88,7 @@ public class DestinationController {
         return destinations.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destination not found"));
     }
     private DestinationView view(Destination d, boolean favorite) {
-        return new DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getAddress(), d.getCity(),
+        return new DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getEditorialReview(), d.getRecommendedMenu(), d.getAddress(), d.getCity(),
                 d.getCountry(), d.getCategory(), d.getLatitude(), d.getLongitude(), d.getTags(), d.getImageUrl(), d.getSource(), favorite);
     }
     private UUID uid(Authentication auth) { return (UUID) auth.getPrincipal(); }
