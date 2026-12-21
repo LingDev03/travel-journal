@@ -3,6 +3,7 @@ package com.traveljournal.graphql;
 import com.traveljournal.expense.ExpenseRepository;
 import com.traveljournal.destination.Destination;
 import com.traveljournal.destination.DestinationController;
+import com.traveljournal.geography.VietnamScope;
 import com.traveljournal.destination.DestinationFavorite;
 import com.traveljournal.destination.DestinationFavoriteRepository;
 import com.traveljournal.destination.DestinationRepository;
@@ -57,7 +58,7 @@ public class DashboardGraphqlController {
     @QueryMapping @Transactional(readOnly=true)
     public DestinationPage destinationSearch(@Argument String q,@Argument String city,@Argument String country,@Argument String category,@Argument String tag,@Argument Integer page,@Argument Integer size){
         Authentication authentication=SecurityContextHolder.getContext().getAuthentication();UUID actor=(UUID)authentication.getPrincipal();int safePage=Math.max(0,Math.min(page==null?0:page,10000)),safeSize=Math.max(1,Math.min(size==null?20:size,100));
-        var result=search.searchDestinations(clean(q),clean(city),clean(country),clean(category),clean(tag),null,null,null,null,null,null,null,safePage,safeSize,"relevance");
+        var result=search.searchDestinations(clean(q),clean(city),VietnamScope.COUNTRY,clean(category),clean(tag),null,null,null,null,null,null,null,safePage,safeSize,"relevance");
         var ids=result.ids().stream().map(UUID::fromString).toList();var byId=destinations.findByIdInOrderByCountryAscCityAscNameAsc(ids).stream().collect(java.util.stream.Collectors.toMap(Destination::getId,d->d));
         var favoriteIds=favorites.findByUserId(actor).stream().map(DestinationFavorite::getDestinationId).collect(java.util.stream.Collectors.toSet());
         var rows=ids.stream().map(byId::get).filter(java.util.Objects::nonNull).map(d->new DestinationController.DestinationView(d.getId().toString(),d.getName(),d.getDescription(),d.getEditorialReview(),d.getRecommendedMenu(),d.getAddress(),d.getCity(),d.getCountry(),d.getCategory(),d.getLatitude(),d.getLongitude(),d.getTags(),d.getImageUrl(),d.getSource(),favoriteIds.contains(d.getId()))).toList();

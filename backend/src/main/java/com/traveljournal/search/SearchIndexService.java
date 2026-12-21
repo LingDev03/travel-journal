@@ -167,10 +167,11 @@ public class SearchIndexService {
         }
     }
 
-    public List<String> suggestDestinations(String query) {
+    public List<String> suggestDestinations(String query, String country) {
         try {
             Query suggestions = Query.of(q -> q.bool(b -> b.should(s -> s.matchPhrasePrefix(m -> m.field("title").query(query).boost(3.0f)))
-                    .should(s -> s.multiMatch(m -> m.query(query).fields("title^3", "city", "country", "tags").fuzziness("AUTO"))).minimumShouldMatch("1")));
+                    .should(s -> s.multiMatch(m -> m.query(query).fields("title^3", "city", "country", "tags").fuzziness("AUTO"))).minimumShouldMatch("1")
+                    .filter(f -> f.term(t -> t.field("country.keyword").value(country)))));
             SearchResponse<SearchDocument> response = client.search(new co.elastic.clients.elasticsearch.core.SearchRequest.Builder()
                     .index(aliasName("destinations")).query(suggestions).size(8).build(), SearchDocument.class);
             return response.hits().hits().stream().map(hit -> hit.source()).filter(java.util.Objects::nonNull)

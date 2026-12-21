@@ -4,6 +4,7 @@ import com.traveljournal.trip.Trip;
 import com.traveljournal.trip.TripService;
 import com.traveljournal.trip.TripActivityService;
 import com.traveljournal.search.SearchIndexService;
+import com.traveljournal.geography.VietnamScope;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -76,7 +77,7 @@ public class ItineraryController {
     @PostMapping("/trips/{tripId}/locations") @ResponseStatus(HttpStatus.CREATED) @Transactional
     public LocationView addLocation(@PathVariable UUID tripId, @Valid @RequestBody LocationRequest request, Authentication auth) {
         trips.requireTrip(tripId, userId(auth));
-        if (request.latitude() < -90 || request.latitude() > 90 || request.longitude() < -180 || request.longitude() > 180) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coordinates are outside valid ranges");
+        if (!VietnamScope.contains(request.latitude(), request.longitude())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Địa điểm phải nằm trong phạm vi hỗ trợ tại Việt Nam");
         Location place = locations.save(new Location(tripId, request.name().trim(), clean(request.address()), request.latitude(), request.longitude(), request.category() == null ? "OTHER" : request.category().toUpperCase(), userId(auth)));
         activityFeed.record(tripId, userId(auth), "LOCATION_ADDED", "location", place.getId(), java.util.Map.of("name", place.getName()));
         search.indexLocation(place); return LocationView.from(place);

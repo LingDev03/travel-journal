@@ -1,6 +1,7 @@
 package com.traveljournal.destination;
 
 import com.traveljournal.search.SearchIndexService;
+import com.traveljournal.geography.VietnamScope;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.List;
@@ -48,8 +49,9 @@ public class DestinationSearchController {
                            @RequestParam(defaultValue = "relevance") String sort,
                            Authentication auth) {
         validateGeo(latitude, longitude, radiusKm, north, south, east, west);
+        if (latitude != null && !VietnamScope.contains(latitude, longitude)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Destination search is limited to Vietnam");
         if (!List.of("relevance", "name").contains(sort.toLowerCase())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sort must be relevance or name");
-        var indexPage = search.searchDestinations(clean(q), clean(city), clean(country), clean(category) == null ? null : clean(category).toUpperCase(), clean(tag),
+        var indexPage = search.searchDestinations(clean(q), clean(city), VietnamScope.COUNTRY, clean(category) == null ? null : clean(category).toUpperCase(), clean(tag),
                 latitude, longitude, radiusKm, north, south, east, west, page, size, sort);
         var rows = destinations.findByIdInOrderByCountryAscCityAscNameAsc(indexPage.ids().stream().map(UUID::fromString).toList()).stream().collect(Collectors.toMap(d -> d.getId().toString(), d -> d));
         UUID userId = (UUID) auth.getPrincipal();
@@ -62,7 +64,7 @@ public class DestinationSearchController {
     @GetMapping("/suggest") @Transactional(readOnly = true)
     public List<DestinationController.DestinationView> suggest(@RequestParam String q, Authentication auth) {
         if (q == null || q.trim().length() < 2) return List.of();
-        List<String> ids = search.suggestDestinations(q.trim());
+        List<String> ids = search.suggestDestinations(q.trim(), VietnamScope.COUNTRY);
         Map<String, Destination> rows = destinations.findByIdInOrderByCountryAscCityAscNameAsc(ids.stream().map(UUID::fromString).toList()).stream().collect(Collectors.toMap(d -> d.getId().toString(), d -> d));
         Set<UUID> favoriteIds = favorites.findByUserId((UUID) auth.getPrincipal()).stream().map(DestinationFavorite::getDestinationId).collect(Collectors.toSet());
         return ids.stream().map(rows::get).filter(java.util.Objects::nonNull)
