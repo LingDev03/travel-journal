@@ -29,7 +29,8 @@ public class DestinationSearchController {
 
     public record ResultPage(List<DestinationController.DestinationView> results, long total, int page, int size,
                              List<SearchIndexService.FacetValue> categories, List<SearchIndexService.FacetValue> cities,
-                             List<SearchIndexService.FacetValue> countries, List<SearchIndexService.FacetValue> tags) {}
+                             List<SearchIndexService.FacetValue> countries, List<SearchIndexService.FacetValue> tags,
+                             List<SearchIndexService.FacetValue> wards, List<SearchIndexService.FacetValue> dishes) {}
 
     @GetMapping("/search") @Transactional(readOnly = true)
     public ResultPage find(@RequestParam(required = false) String q,
@@ -37,6 +38,8 @@ public class DestinationSearchController {
                            @RequestParam(required = false) String country,
                            @RequestParam(required = false) String category,
                            @RequestParam(required = false) String tag,
+                           @RequestParam(required = false) String ward,
+                           @RequestParam(required = false) String dish,
                            @RequestParam(required = false) Double latitude,
                            @RequestParam(required = false) Double longitude,
                            @RequestParam(required = false) Double radiusKm,
@@ -51,14 +54,13 @@ public class DestinationSearchController {
         validateGeo(latitude, longitude, radiusKm, north, south, east, west);
         if (latitude != null && !VietnamScope.contains(latitude, longitude)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Destination search is limited to Vietnam");
         if (!List.of("relevance", "name").contains(sort.toLowerCase())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sort must be relevance or name");
-        var indexPage = search.searchDestinations(clean(q), clean(city), VietnamScope.COUNTRY, clean(category) == null ? null : clean(category).toUpperCase(), clean(tag),
+        var indexPage = search.searchDestinations(clean(q), clean(city), VietnamScope.COUNTRY, clean(category) == null ? null : clean(category).toUpperCase(), clean(tag), clean(ward), clean(dish),
                 latitude, longitude, radiusKm, north, south, east, west, page, size, sort);
         var rows = destinations.findByIdInOrderByCountryAscCityAscNameAsc(indexPage.ids().stream().map(UUID::fromString).toList()).stream().collect(Collectors.toMap(d -> d.getId().toString(), d -> d));
-        UUID userId = (UUID) auth.getPrincipal();
-        Set<UUID> favoriteIds = favorites.findByUserId(userId).stream().map(DestinationFavorite::getDestinationId).collect(Collectors.toSet());
+        Set<UUID> favoriteIds = favoriteIds(auth);
         List<DestinationController.DestinationView> result = indexPage.ids().stream().map(rows::get).filter(java.util.Objects::nonNull)
-                .map(d -> new DestinationController.DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getEditorialReview(), d.getRecommendedMenu(), d.getAddress(), d.getCity(), d.getCountry(), d.getCategory(), d.getLatitude(), d.getLongitude(), d.getTags(), d.getImageUrl(), d.getSource(), favoriteIds.contains(d.getId()))).toList();
-        return new ResultPage(result, indexPage.total(), page, size, indexPage.categories(), indexPage.cities(), indexPage.countries(), indexPage.tags());
+                .map(d -> new DestinationController.DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getEditorialReview(), d.getRecommendedMenu(), d.getAddress(), d.getCity(), d.getWard(), d.getCountry(), d.getCategory(), d.getLatitude(), d.getLongitude(), d.getTags(), d.getImageUrl(), d.getSource(), favoriteIds.contains(d.getId()))).toList();
+        return new ResultPage(result, indexPage.total(), page, size, indexPage.categories(), indexPage.cities(), indexPage.countries(), indexPage.tags(), indexPage.wards(), indexPage.dishes());
     }
 
     @GetMapping("/suggest") @Transactional(readOnly = true)
@@ -66,9 +68,14 @@ public class DestinationSearchController {
         if (q == null || q.trim().length() < 2) return List.of();
         List<String> ids = search.suggestDestinations(q.trim(), VietnamScope.COUNTRY);
         Map<String, Destination> rows = destinations.findByIdInOrderByCountryAscCityAscNameAsc(ids.stream().map(UUID::fromString).toList()).stream().collect(Collectors.toMap(d -> d.getId().toString(), d -> d));
-        Set<UUID> favoriteIds = favorites.findByUserId((UUID) auth.getPrincipal()).stream().map(DestinationFavorite::getDestinationId).collect(Collectors.toSet());
+        Set<UUID> favoriteIds = favoriteIds(auth);
         return ids.stream().map(rows::get).filter(java.util.Objects::nonNull)
-                .map(d -> new DestinationController.DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getEditorialReview(), d.getRecommendedMenu(), d.getAddress(), d.getCity(), d.getCountry(), d.getCategory(), d.getLatitude(), d.getLongitude(), d.getTags(), d.getImageUrl(), d.getSource(), favoriteIds.contains(d.getId()))).toList();
+                .map(d -> new DestinationController.DestinationView(d.getId().toString(), d.getName(), d.getDescription(), d.getEditorialReview(), d.getRecommendedMenu(), d.getAddress(), d.getCity(), d.getWard(), d.getCountry(), d.getCategory(), d.getLatitude(), d.getLongitude(), d.getTags(), d.getImageUrl(), d.getSource(), favoriteIds.contains(d.getId()))).toList();
+    }
+
+    private Set<UUID> favoriteIds(Authentication auth) {
+        if (auth == null || !(auth.getPrincipal() instanceof UUID userId)) return Set.of();
+        return favorites.findByUserId(userId).stream().map(DestinationFavorite::getDestinationId).collect(Collectors.toSet());
     }
 
     static void validateGeo(Double latitude, Double longitude, Double radius, Double north, Double south, Double east, Double west) {

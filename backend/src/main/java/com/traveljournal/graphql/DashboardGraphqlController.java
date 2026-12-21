@@ -51,17 +51,18 @@ public class DashboardGraphqlController {
     public record ExpenseSummary(Double totalExpense,Double totalBudget,Double remainingBudget,String currency){}
     public record JournalSummary(String id,String title,String entryDate,String authorName,int photoCount){}
     public record Dashboard(TripSummary trip,List<MemberSummary> members,List<DaySummary> itinerary,ExpenseSummary expenseSummary,List<JournalSummary> recentJournalEntries){}
-    public record YearTrip(String id,String name,String destination,String startDate,String endDate,String status,boolean completed,int destinationCount){}
-    public record PersonalOverview(int year,int totalTrips,int completedTrips,int upcomingTrips,int destinationCount,int travelDays,int offset,int limit,boolean hasMore,List<YearTrip> trips){}
+    public record YearTrip(String id,String name,String destination,String startDate,String endDate,String status,boolean completed,int destinationCount,double spent,String currency){}
+    public record CurrencyTotal(String currency,double amount){}
+    public record PersonalOverview(int year,int totalTrips,int completedTrips,int upcomingTrips,int destinationCount,int travelDays,List<CurrencyTotal> spent,int offset,int limit,boolean hasMore,List<YearTrip> trips){}
     public record DestinationPage(List<DestinationController.DestinationView> results,long total,int page,int size,List<SearchIndexService.FacetValue> categories,List<SearchIndexService.FacetValue> cities,List<SearchIndexService.FacetValue> countries,List<SearchIndexService.FacetValue> tags){}
 
     @QueryMapping @Transactional(readOnly=true)
     public DestinationPage destinationSearch(@Argument String q,@Argument String city,@Argument String country,@Argument String category,@Argument String tag,@Argument Integer page,@Argument Integer size){
         Authentication authentication=SecurityContextHolder.getContext().getAuthentication();UUID actor=(UUID)authentication.getPrincipal();int safePage=Math.max(0,Math.min(page==null?0:page,10000)),safeSize=Math.max(1,Math.min(size==null?20:size,100));
-        var result=search.searchDestinations(clean(q),clean(city),VietnamScope.COUNTRY,clean(category),clean(tag),null,null,null,null,null,null,null,safePage,safeSize,"relevance");
+        var result=search.searchDestinations(clean(q),clean(city),VietnamScope.COUNTRY,clean(category),clean(tag),null,null,null,null,null,null,null,null,null,safePage,safeSize,"relevance");
         var ids=result.ids().stream().map(UUID::fromString).toList();var byId=destinations.findByIdInOrderByCountryAscCityAscNameAsc(ids).stream().collect(java.util.stream.Collectors.toMap(Destination::getId,d->d));
         var favoriteIds=favorites.findByUserId(actor).stream().map(DestinationFavorite::getDestinationId).collect(java.util.stream.Collectors.toSet());
-        var rows=ids.stream().map(byId::get).filter(java.util.Objects::nonNull).map(d->new DestinationController.DestinationView(d.getId().toString(),d.getName(),d.getDescription(),d.getEditorialReview(),d.getRecommendedMenu(),d.getAddress(),d.getCity(),d.getCountry(),d.getCategory(),d.getLatitude(),d.getLongitude(),d.getTags(),d.getImageUrl(),d.getSource(),favoriteIds.contains(d.getId()))).toList();
+        var rows=ids.stream().map(byId::get).filter(java.util.Objects::nonNull).map(d->new DestinationController.DestinationView(d.getId().toString(),d.getName(),d.getDescription(),d.getEditorialReview(),d.getRecommendedMenu(),d.getAddress(),d.getCity(),d.getWard(),d.getCountry(),d.getCategory(),d.getLatitude(),d.getLongitude(),d.getTags(),d.getImageUrl(),d.getSource(),favoriteIds.contains(d.getId()))).toList();
         return new DestinationPage(rows,result.total(),safePage,safeSize,result.categories(),result.cities(),result.countries(),result.tags());
     }
     private String clean(String value){return value==null||value.isBlank()?null:value.trim();}
@@ -75,12 +76,16 @@ public class DashboardGraphqlController {
         var visible=tripRepository.findVisibleTo(actor,TripMember.Status.ACTIVE).stream()
                 .filter(t->t.getStartDate().isBefore(to)&&!t.getEndDate().isBefore(from))
                 .sorted(java.util.Comparator.comparing(Trip::getStartDate)).toList();
-        var counts=locations.findByTripIdInOrderByNameAsc(visible.stream().map(Trip::getId).toList()).stream().collect(java.util.stream.Collectors.groupingBy(com.traveljournal.itinerary.Location::getTripId,java.util.stream.Collectors.counting()));
-        var rows=visible.stream().map(t->new YearTrip(t.getId().toString(),t.getName(),t.getDestination(),t.getStartDate().toString(),t.getEndDate().toString(),t.getStatus().name(),t.getStatus()==Trip.Status.COMPLETED||t.getEndDate().isBefore(today),counts.getOrDefault(t.getId(),0L).intValue())).toList();
+        var tripIds=visible.stream().map(Trip::getId).toList();
+        var counts=locations.findByTripIdInOrderByNameAsc(tripIds).stream().collect(java.util.stream.Collectors.groupingBy(com.traveljournal.itinerary.Location::getTripId,java.util.stream.Collectors.counting()));
+        var spendRows=tripIds.isEmpty()?java.util.List.<com.traveljournal.expense.Expense>of():expenses.findByTripIdIn(tripIds);
+        var spentByTrip=spendRows.stream().collect(java.util.stream.Collectors.groupingBy(com.traveljournal.expense.Expense::getTripId,java.util.stream.Collectors.reducing(java.math.BigDecimal.ZERO,com.traveljournal.expense.Expense::getAmount,java.math.BigDecimal::add)));
+        var spent=spendRows.stream().collect(java.util.stream.Collectors.groupingBy(com.traveljournal.expense.Expense::getCurrency,java.util.stream.Collectors.reducing(java.math.BigDecimal.ZERO,com.traveljournal.expense.Expense::getAmount,java.math.BigDecimal::add))).entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).map(e->new CurrencyTotal(e.getKey(),e.getValue().doubleValue())).toList();
+        var rows=visible.stream().map(t->new YearTrip(t.getId().toString(),t.getName(),t.getDestination(),t.getStartDate().toString(),t.getEndDate().toString(),t.getStatus().name(),t.getStatus()==Trip.Status.COMPLETED||t.getEndDate().isBefore(today),counts.getOrDefault(t.getId(),0L).intValue(),spentByTrip.getOrDefault(t.getId(),java.math.BigDecimal.ZERO).doubleValue(),t.getCurrency())).toList();
         int completed=(int)rows.stream().filter(YearTrip::completed).count();int destinationCount=rows.stream().mapToInt(YearTrip::destinationCount).sum();
         int travelDays=rows.stream().mapToInt(t->{LocalDate start=LocalDate.parse(t.startDate()).isBefore(from)?from:LocalDate.parse(t.startDate());LocalDate end=LocalDate.parse(t.endDate()).isAfter(to.minusDays(1))?to.minusDays(1):LocalDate.parse(t.endDate());return (int)(end.toEpochDay()-start.toEpochDay()+1);}).sum();
         var page=rows.stream().skip(pageOffset).limit(pageLimit).toList();
-        return new PersonalOverview(year,rows.size(),completed,rows.size()-completed,destinationCount,travelDays,pageOffset,pageLimit,pageOffset+page.size()<rows.size(),page);
+        return new PersonalOverview(year,rows.size(),completed,rows.size()-completed,destinationCount,travelDays,spent,pageOffset,pageLimit,pageOffset+page.size()<rows.size(),page);
     }
 
     @QueryMapping @Transactional(readOnly=true)

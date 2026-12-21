@@ -15,6 +15,7 @@ public class Destination {
     @Column(nullable = false, length = 1200) private String description;
     @Column(nullable = false, length = 400) private String address;
     @Column(nullable = false, length = 120) private String city;
+    @Column(length = 120) private String ward;
     @Column(nullable = false, length = 120) private String country;
     @Column(nullable = false, length = 40) private String category;
     private Double latitude;
@@ -27,7 +28,7 @@ public class Destination {
     protected Destination() {}
     public UUID getId() { return id; } public String getName() { return name; }
     public String getDescription() { return description; } public String getAddress() { return address; }
-    public String getCity() { return city; } public String getCountry() { return country; }
+    public String getCity() { return city; } public String getWard() { return ward; } public String getCountry() { return country; }
     public String getCategory() { return category; } public Double getLatitude() { return latitude; }
     public Double getLongitude() { return longitude; } public String getEditorialReview() { return editorialReview; }
     public String getRecommendedMenu() { return recommendedMenu; }

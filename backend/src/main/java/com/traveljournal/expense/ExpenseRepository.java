@@ -7,5 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ExpenseRepository extends JpaRepository<Expense, UUID> {
     List<Expense> findByTripIdOrderByExpenseDateDescCreatedAtDesc(UUID tripId);
+    List<Expense> findByTripIdIn(List<UUID> tripIds);
     Optional<Expense> findByIdAndTripId(UUID id, UUID tripId);
 }

@@ -50,7 +50,8 @@ public class SearchIndexService {
     public record Page(List<Result> results, long total, int page, int size) {}
     public record FacetValue(String value, long count) {}
     public record DestinationIndexPage(List<String> ids, long total, int page, int size, List<FacetValue> categories,
-                                       List<FacetValue> cities, List<FacetValue> countries, List<FacetValue> tags) {}
+                                       List<FacetValue> cities, List<FacetValue> countries, List<FacetValue> tags,
+                                       List<FacetValue> wards, List<FacetValue> dishes) {}
     public SearchIndexService(ElasticsearchClient client, @Value("${app.search-index:travel-content-v1}") String prefix,
                               SearchOutboxService outbox, TripRepository trips, ItineraryDayRepository days,
                               ActivityRepository activities, LocationRepository locations, JournalEntryRepository journals,
@@ -123,7 +124,7 @@ public class SearchIndexService {
         }
     }
 
-    public DestinationIndexPage searchDestinations(String query, String city, String country, String category, String tag,
+    public DestinationIndexPage searchDestinations(String query, String city, String country, String category, String tag, String ward, String dish,
                                                    Double latitude, Double longitude, Double radiusKm,
                                                    Double north, Double south, Double east, Double west,
                                                    int page, int size, String sort) {
@@ -137,6 +138,8 @@ public class SearchIndexService {
                 if (country != null) b.filter(f -> f.term(t -> t.field("country.keyword").value(country)));
                 if (category != null) b.filter(f -> f.term(t -> t.field("category").value(category)));
                 if (tag != null) b.filter(f -> f.term(t -> t.field("tags.keyword").value(tag)));
+                if (ward != null) b.filter(f -> f.term(t -> t.field("ward").value(ward)));
+                if (dish != null) b.filter(f -> f.term(t -> t.field("dishes").value(dish)));
                 if (radiusKm != null) b.filter(f -> f.geoDistance(g -> g.field("location").distance(radiusKm + "km").location(l -> l.latlon(ll -> ll.lat(latitude).lon(longitude)))));
                 if (north != null) b.filter(f -> f.geoBoundingBox(g -> g.field("location").boundingBox(bb -> bb.tlbr(t -> {
                     t.topLeft(point -> point.latlon(ll -> ll.lat(north).lon(west)));
@@ -151,7 +154,9 @@ public class SearchIndexService {
                     .aggregations("categories", a -> a.terms(t -> t.field("category").size(30)))
                     .aggregations("cities", a -> a.terms(t -> t.field("city.keyword").size(100)))
                     .aggregations("countries", a -> a.terms(t -> t.field("country.keyword").size(100)))
-                    .aggregations("tags", a -> a.terms(t -> t.field("tags.keyword").size(100)));
+                    .aggregations("tags", a -> a.terms(t -> t.field("tags.keyword").size(100)))
+                    .aggregations("wards", a -> a.terms(t -> t.field("ward").size(500)))
+                    .aggregations("dishes", a -> a.terms(t -> t.field("dishes").size(200)));
             if ("name".equalsIgnoreCase(sort)) builder.sort(s -> s.field(f -> f.field("title.keyword").order(SortOrder.Asc))).sort(s -> s.field(f -> f.field("id").order(SortOrder.Asc)));
             else builder.sort(s -> s.score(sc -> sc.order(SortOrder.Desc))).sort(s -> s.field(f -> f.field("id").order(SortOrder.Asc)));
             SearchResponse<SearchDocument> response = client.search(builder.build(), SearchDocument.class);
@@ -161,7 +166,9 @@ public class SearchIndexService {
             List<FacetValue> cityFacets = response.aggregations().get("cities").sterms().buckets().array().stream().map(bucket -> new FacetValue(bucket.key().stringValue(), bucket.docCount())).toList();
             List<FacetValue> countryFacets = response.aggregations().get("countries").sterms().buckets().array().stream().map(bucket -> new FacetValue(bucket.key().stringValue(), bucket.docCount())).toList();
             List<FacetValue> tagFacets = response.aggregations().get("tags").sterms().buckets().array().stream().map(bucket -> new FacetValue(bucket.key().stringValue(), bucket.docCount())).toList();
-            return new DestinationIndexPage(ids, total, page, size, categoryFacets, cityFacets, countryFacets, tagFacets);
+            List<FacetValue> wardFacets = response.aggregations().get("wards").sterms().buckets().array().stream().map(bucket -> new FacetValue(bucket.key().stringValue(), bucket.docCount())).toList();
+            List<FacetValue> dishFacets = response.aggregations().get("dishes").sterms().buckets().array().stream().map(bucket -> new FacetValue(bucket.key().stringValue(), bucket.docCount())).toList();
+            return new DestinationIndexPage(ids, total, page, size, categoryFacets, cityFacets, countryFacets, tagFacets, wardFacets, dishFacets);
         } catch (IOException | RuntimeException failure) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Destination search is temporarily unavailable", failure);
         }
@@ -193,23 +200,25 @@ public class SearchIndexService {
     }
 
     private void writeTrip(Trip trip) {
-        write(new SearchDocument(trip.getId().toString(), trip.getId().toString(), "trip", trip.getName(), trip.getDescription(), trip.getDestination(), "TRIP", trip.getStartDate().toString(), null, null, null, null, null, null, null, null, trip.getDescription(), null, null));
+        write(new SearchDocument(trip.getId().toString(), trip.getId().toString(), "trip", trip.getName(), trip.getDescription(), trip.getDestination(), "TRIP", trip.getStartDate().toString(), null, null, null, null, null, null, null, null, trip.getDescription(), null, null, null, null));
     }
     private void writeLocation(Location location) {
-        write(new SearchDocument(location.getId().toString(), location.getTripId().toString(), "location", location.getName(), location.getAddress(), null, location.getCategory(), null, null, null, null, null, location.getLatitude(), location.getLongitude(), null, location.getAddress(), null, null, new SearchDocument.GeoPoint(location.getLatitude(), location.getLongitude())));
+        write(new SearchDocument(location.getId().toString(), location.getTripId().toString(), "location", location.getName(), location.getAddress(), null, location.getCategory(), null, null, null, null, null, location.getLatitude(), location.getLongitude(), null, location.getAddress(), null, null, null, null, new SearchDocument.GeoPoint(location.getLatitude(), location.getLongitude())));
     }
     private void writeActivity(Activity activity, ItineraryDay day) {
         Location place = activity.getLocationId() == null ? null : locations.findById(activity.getLocationId()).orElse(null);
         String text = String.join(" ", List.of(activity.getDescription() == null ? "" : activity.getDescription(), activity.getNotes() == null ? "" : activity.getNotes(), place == null ? "" : place.getName()));
-        write(new SearchDocument(activity.getId().toString(), day.getTripId().toString(), "activity", activity.getTitle(), text, null, activity.getCategory(), day.getDate().toString(), null, null, null, null, null, null, null, null, activity.getDescription(), null, null));
+        write(new SearchDocument(activity.getId().toString(), day.getTripId().toString(), "activity", activity.getTitle(), text, null, activity.getCategory(), day.getDate().toString(), null, null, null, null, null, null, null, null, activity.getDescription(), null, null, null, null));
     }
     private void writeJournal(JournalEntry entry) {
-        write(new SearchDocument(entry.getId().toString(), entry.getTripId().toString(), "journal", entry.getTitle(), entry.getContent(), null, "JOURNAL", entry.getEntryDate().toString(), entry.getVisibility() == JournalEntry.Visibility.PRIVATE ? entry.getAuthorId().toString() : null, null, null, null, null, null, null, null, entry.getContent(), null, null));
+        write(new SearchDocument(entry.getId().toString(), entry.getTripId().toString(), "journal", entry.getTitle(), entry.getContent(), null, "JOURNAL", entry.getEntryDate().toString(), entry.getVisibility() == JournalEntry.Visibility.PRIVATE ? entry.getAuthorId().toString() : null, null, null, null, null, null, null, null, entry.getContent(), null, null, null, null));
     }
     private void writeDestination(Destination destination) {
         var point = destination.getLatitude() == null || destination.getLongitude() == null ? null : new SearchDocument.GeoPoint(destination.getLatitude(), destination.getLongitude());
         String searchableText = String.join(" ", java.util.List.of(destination.getDescription() == null ? "" : destination.getDescription(), destination.getRecommendedMenu() == null ? "" : destination.getRecommendedMenu()));
-        write(new SearchDocument(destination.getId().toString(), null, "destination", destination.getName(), searchableText, null, destination.getCategory(), null, null, destination.getCity(), destination.getCountry(), destination.getTags(), destination.getLatitude(), destination.getLongitude(), destination.getId().toString(), destination.getAddress(), searchableText, destination.getImageUrl(), point));
+        String ward = com.traveljournal.destination.DestinationPlaces.wardFromAddress(destination.getAddress());
+        if (ward == null) ward = destination.getWard();
+        write(new SearchDocument(destination.getId().toString(), null, "destination", destination.getName(), searchableText, null, destination.getCategory(), null, null, destination.getCity(), destination.getCountry(), destination.getTags(), destination.getLatitude(), destination.getLongitude(), destination.getId().toString(), destination.getAddress(), searchableText, destination.getImageUrl(), ward, com.traveljournal.destination.DestinationPlaces.dishes(destination), point));
     }
     private void write(SearchDocument document) {
         try { client.index(i -> i.index(aliasName(indexForType(document.type()))).id(document.id()).document(document)); }
@@ -246,6 +255,8 @@ public class SearchIndexService {
                 .properties("description", field -> field.text(t -> t.analyzer("standard")))
                 .properties("imageUrl", field -> field.keyword(k -> k))
                 .properties("tags", field -> field.text(t -> t.analyzer("standard").fields("keyword", f -> f.keyword(k -> k))))
-                .properties("location", field -> field.geoPoint(g -> g)));
+                .properties("location", field -> field.geoPoint(g -> g))
+                .properties("ward", field -> field.keyword(k -> k))
+                .properties("dishes", field -> field.keyword(k -> k)));
     }
 }

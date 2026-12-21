@@ -7,5 +7,6 @@ import './phase2.css'
 import './phase3.css'
 import './phase4.css'
 import './phase5.css'
+import './rewards.css'
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>)

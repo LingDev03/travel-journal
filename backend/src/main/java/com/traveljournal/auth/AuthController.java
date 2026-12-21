@@ -23,8 +23,8 @@ public class AuthController {
     public record RegisterRequest(@Email @NotBlank String email, @NotBlank @Size(min=10, max=72) String password, @NotBlank @Size(max=100) String displayName) {}
     public record LoginRequest(@Email @NotBlank String email, @NotBlank String password) {}
     public record AuthResponse(String token, String tokenType, UserResponse user) {}
-    public record UserResponse(String id, String email, String displayName, String country, String bio) {
-        static UserResponse from(User u) { return new UserResponse(u.getId().toString(), u.getEmail(), u.getDisplayName(), u.getCountry(), u.getBio()); }
+    public record UserResponse(String id, String email, String displayName, String country, String bio, String phone, String equippedAvatar, String equippedTheme, String equippedBadge, String equippedFrame) {
+        static UserResponse from(User u) { return new UserResponse(u.getId().toString(), u.getEmail(), u.getDisplayName(), u.getCountry(), u.getBio(), u.getPhone(), u.getEquippedAvatar(), u.getEquippedTheme(), u.getEquippedBadge(), u.getEquippedFrame()); }
     }
     @PostMapping("/register") @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
@@ -36,7 +36,7 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         User user = users.findByEmail(request.email().trim().toLowerCase()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+        if (user.isPlaceholder() || !passwordEncoder.matches(request.password(), user.getPasswordHash())) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         return response(user);
     }
     private AuthResponse response(User user) { return new AuthResponse(jwtService.issue(user.getId(), user.getEmail()), "Bearer", UserResponse.from(user)); }
