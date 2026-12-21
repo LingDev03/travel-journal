@@ -2,7 +2,7 @@
 
 **Cơ sở:** Product & Technical Specification v2 do người dùng cung cấp  
 **Kiến trúc đích:** Modular Monolith, PostgreSQL là nguồn dữ liệu chuẩn  
-**Trạng thái:** Phase 0–6 đã triển khai; Phase 7 là bước tiếp theo.
+**Trạng thái:** Phase 0–7 đã triển khai; Phase 8 là bước tiếp theo.
 
 ## Hướng sản phẩm
 
@@ -106,6 +106,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ### Phase 7 — GraphQL API v2
 
+**Trạng thái: Đã triển khai.** Bổ sung query GraphQL cho Destination Discovery, tổng quan cá nhân có pagination offset/limit (giới hạn tối đa 100 mục), và query depth/complexity caps. Gom truy vấn user, địa điểm và media thành các batch reads trong dashboard/overview; query trip dashboard vẫn kiểm tra membership trước khi trả dữ liệu, overview chỉ lấy chuyến người dùng đang tham gia. Backend package build đã qua. Chưa chạy GraphQL/PostgreSQL/Elasticsearch integration test do phụ thuộc dịch vụ ngoài chưa được xác nhận sẵn sàng.
+
 **Mục tiêu:** mở rộng GraphQL từ các dashboard hiện tại thành read/query layer có ranh giới rõ.
 
 - Schema cho Trip Dashboard, Personal Travel Timeline/Overview và Destination Discovery.
@@ -140,8 +142,7 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ## Thứ tự thực hiện
 
-1. **Tiếp theo:** Phase 7 — GraphQL API v2.
-2. Phase 8 — frontend tích hợp và hoàn thiện UX.
-3. Phase 9 — release candidate.
+1. **Tiếp theo:** Phase 8 — frontend tích hợp và hoàn thiện UX.
+2. Phase 9 — release candidate.
 
 Mỗi phase được triển khai/commit riêng; trước khi bắt đầu phase tiếp theo, ghi lại deliverable, thay đổi schema/API, kiểm tra đã chạy và phần còn thiếu. Các file trong `sources/` là tài liệu đồng bộ chỉ đọc.
