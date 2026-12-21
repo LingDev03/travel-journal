@@ -18,6 +18,8 @@ export type TripDashboardData = { trip: { id: string; name: string; destination:
 export type PersonalOverviewData = { year: number; totalTrips: number; completedTrips: number; upcomingTrips: number; destinationCount: number; travelDays: number; trips: { id: string; name: string; destination: string; startDate: string; endDate: string; status: string; completed: boolean; destinationCount: number }[] }
 export type TripActivityItem = { id: string; action: string; entityType: string; entityId: string | null; metadata: Record<string, unknown>; actorId: string; actorName: string; createdAt: string }
 export type Destination = { id: string; name: string; description: string; address: string; city: string; country: string; category: string; latitude: number; longitude: number; tags: string[]; imageUrl: string | null; source: string; favorite: boolean }
+export type DestinationFacet = { value: string; count: number }
+export type DestinationSearchPage = { results: Destination[]; total: number; page: number; size: number; categories: DestinationFacet[]; cities: DestinationFacet[]; countries: DestinationFacet[]; tags: DestinationFacet[] }
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const response = await fetch(`${API}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } })
@@ -85,3 +87,8 @@ export const discoverDestinations = (token: string, filters: { q?: string; city?
 export const getFavoriteDestinations = (token: string) => request<Destination[]>('/destinations/favorites', {}, token)
 export const setDestinationFavorite = (token: string, destinationId: string, favorite: boolean) => request<void>(`/destinations/${destinationId}/favorite`, { method: favorite ? 'POST' : 'DELETE' }, token)
 export const addDestinationToTrip = (token: string, tripId: string, destinationId: string) => request<{ id: string; tripId: string; destinationId: string; name: string }>(`/trips/${tripId}/destinations/${destinationId}`, { method: 'POST' }, token)
+export const searchDestinations = (token: string, filters: { q?: string; city?: string; country?: string; category?: string; tag?: string; latitude?: number; longitude?: number; radiusKm?: number; north?: number; south?: number; east?: number; west?: number; page?: number; size?: number } = {}) => {
+  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => [key, String(value)]))
+  return request<DestinationSearchPage>(`/discovery/destinations/search?${params}`, {}, token)
+}
+export const suggestDestinations = (token: string, q: string) => request<Destination[]>(`/discovery/destinations/suggest?${new URLSearchParams({ q })}`, {}, token)

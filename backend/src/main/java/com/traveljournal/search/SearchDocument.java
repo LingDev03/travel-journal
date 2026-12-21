@@ -1,5 +1,10 @@
 package com.traveljournal.search;
 
+import java.util.List;
+
 public record SearchDocument(String id, String tripId, String type, String title, String text, String destination,
                              String category, String date, String privateOwnerId, String city, String country,
-                             String tags, Double latitude, Double longitude, String destinationId) {}
+                             List<String> tags, Double latitude, Double longitude, String destinationId,
+                             String address, String description, String imageUrl, GeoPoint location) {
+    public record GeoPoint(Double lat, Double lon) {}
+}

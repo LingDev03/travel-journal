@@ -2,7 +2,7 @@
 
 **Cơ sở:** Product & Technical Specification v2 do người dùng cung cấp  
 **Kiến trúc đích:** Modular Monolith, PostgreSQL là nguồn dữ liệu chuẩn  
-**Trạng thái:** Phase 0–5 đã triển khai; Phase 6 là bước tiếp theo.
+**Trạng thái:** Phase 0–6 đã triển khai; Phase 7 là bước tiếp theo.
 
 ## Hướng sản phẩm
 
@@ -92,6 +92,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ### Phase 6 — Tìm kiếm nâng cao và bản đồ khám phá
 
+**Trạng thái: Đã triển khai.** Search nội dung dùng multi-match, title boosting, phrase-prefix và fuzzy matching, membership/privacy filter ở server cùng sort ổn định theo ID. Destination Discovery dùng Elasticsearch để tìm mờ, autocomplete, lọc category/city/country/tag, facets và geo distance/bounding box; giao diện có facets, gợi ý, phân trang và tìm trong khung bản đồ/bán kính. Backend package và frontend build qua; có test validation tọa độ. Chưa chạy Elasticsearch/PostgreSQL integration tests vì Docker Desktop không truy cập được.
+
 **Mục tiêu:** triển khai trải nghiệm search v2 trên Destination Discovery và nội dung được cấp quyền.
 
 - Full-text/multi-match, boosting, fuzzy, autocomplete.
@@ -138,8 +140,8 @@ Không đưa đặt vé/phòng, thanh toán trực tuyến, AI/RAG, realtime cha
 
 ## Thứ tự thực hiện
 
-1. **Tiếp theo:** Phase 6 — tìm kiếm nâng cao và bản đồ khám phá.
-2. Phase 7 → 8 — GraphQL v2 và UI tích hợp.
+1. **Tiếp theo:** Phase 7 — GraphQL API v2.
+2. Phase 8 — frontend tích hợp và hoàn thiện UX.
 3. Phase 9 — release candidate.
 
 Mỗi phase được triển khai/commit riêng; trước khi bắt đầu phase tiếp theo, ghi lại deliverable, thay đổi schema/API, kiểm tra đã chạy và phần còn thiếu. Các file trong `sources/` là tài liệu đồng bộ chỉ đọc.

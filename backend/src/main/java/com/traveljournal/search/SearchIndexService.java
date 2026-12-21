@@ -48,6 +48,9 @@ public class SearchIndexService {
 
     public record Result(String id, String tripId, String type, String title, String text, String destination, String category, String date) {}
     public record Page(List<Result> results, long total, int page, int size) {}
+    public record FacetValue(String value, long count) {}
+    public record DestinationIndexPage(List<String> ids, long total, int page, int size, List<FacetValue> categories,
+                                       List<FacetValue> cities, List<FacetValue> countries, List<FacetValue> tags) {}
     public SearchIndexService(ElasticsearchClient client, @Value("${app.search-index:travel-content-v1}") String prefix,
                               SearchOutboxService outbox, TripRepository trips, ItineraryDayRepository days,
                               ActivityRepository activities, LocationRepository locations, JournalEntryRepository journals,
@@ -95,7 +98,8 @@ public class SearchIndexService {
         try {
             Query.Builder bool = new Query.Builder();
             bool.bool(b -> {
-                b.must(m -> m.multiMatch(mm -> mm.query(query).fields("title^3", "text", "destination", "category", "city", "country", "tags")));
+                b.must(m -> m.bool(search -> search.should(s -> s.multiMatch(mm -> mm.query(query).fields("title^4", "text^2", "destination", "category", "city", "country", "tags").fuzziness("AUTO")))
+                        .should(s -> s.matchPhrasePrefix(p -> p.field("title").query(query).boost(3.0f))).minimumShouldMatch("1")));
                 b.filter(f -> f.terms(t -> t.field("tripId").terms(tv -> tv.value(tripIds.stream().map(id -> FieldValue.of(id.toString())).toList()))));
                 if (types != null && !types.isEmpty()) b.filter(f -> f.terms(t -> t.field("type").terms(tv -> tv.value(types.stream().map(String::toLowerCase).map(FieldValue::of).toList()))));
                 b.filter(f -> f.bool(privacy -> privacy.should(s -> s.bool(inner -> inner.mustNot(mn -> mn.exists(ex -> ex.field("privateOwnerId")))))
@@ -103,8 +107,9 @@ public class SearchIndexService {
                 return b;
             });
             var builder = new co.elastic.clients.elasticsearch.core.SearchRequest.Builder().index(indexNames()).query(bool.build()).from(page * size).size(size);
-            if ("date".equalsIgnoreCase(sort)) builder.sort(s -> s.field(f -> f.field("date").order(SortOrder.Desc)));
-            if ("name".equalsIgnoreCase(sort)) builder.sort(s -> s.field(f -> f.field("title.keyword").order(SortOrder.Asc)));
+            if ("date".equalsIgnoreCase(sort)) builder.sort(s -> s.field(f -> f.field("date").order(SortOrder.Desc).missing("_last"))).sort(s -> s.field(f -> f.field("id").order(SortOrder.Asc)));
+            else if ("name".equalsIgnoreCase(sort)) builder.sort(s -> s.field(f -> f.field("title.keyword").order(SortOrder.Asc))).sort(s -> s.field(f -> f.field("id").order(SortOrder.Asc)));
+            else builder.sort(s -> s.score(sc -> sc.order(SortOrder.Desc))).sort(s -> s.field(f -> f.field("id").order(SortOrder.Asc)));
             SearchResponse<SearchDocument> response = client.search(builder.build(), SearchDocument.class);
             List<Result> hits = new ArrayList<>();
             for (var hit : response.hits().hits()) {
@@ -115,6 +120,63 @@ public class SearchIndexService {
             return new Page(hits, total, page, size);
         } catch (IOException | RuntimeException failure) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Search is temporarily unavailable", failure);
+        }
+    }
+
+    public DestinationIndexPage searchDestinations(String query, String city, String country, String category, String tag,
+                                                   Double latitude, Double longitude, Double radiusKm,
+                                                   Double north, Double south, Double east, Double west,
+                                                   int page, int size, String sort) {
+        try {
+            Query.Builder bool = new Query.Builder();
+            bool.bool(b -> {
+                if (query == null || query.isBlank()) b.must(m -> m.matchAll(a -> a));
+                else b.must(m -> m.bool(search -> search.should(s -> s.multiMatch(mm -> mm.query(query).fields("title^4", "text^2", "city", "country", "tags").fuzziness("AUTO")))
+                        .should(s -> s.matchPhrasePrefix(p -> p.field("title").query(query).boost(3.0f))).minimumShouldMatch("1")));
+                if (city != null) b.filter(f -> f.term(t -> t.field("city.keyword").value(city)));
+                if (country != null) b.filter(f -> f.term(t -> t.field("country.keyword").value(country)));
+                if (category != null) b.filter(f -> f.term(t -> t.field("category").value(category)));
+                if (tag != null) b.filter(f -> f.term(t -> t.field("tags.keyword").value(tag)));
+                if (radiusKm != null) b.filter(f -> f.geoDistance(g -> g.field("location").distance(radiusKm + "km").location(l -> l.latlon(ll -> ll.lat(latitude).lon(longitude)))));
+                if (north != null) b.filter(f -> f.geoBoundingBox(g -> g.field("location").boundingBox(bb -> bb.tlbr(t -> {
+                    t.topLeft(point -> point.latlon(ll -> ll.lat(north).lon(west)));
+                    t.bottomRight(point -> point.latlon(ll -> ll.lat(south).lon(east)));
+                    return t;
+                }))));
+                if (latitude != null && "relevance".equalsIgnoreCase(sort)) b.should(s -> s.distanceFeature(d -> d.geo(g -> g.field("location").origin(co.elastic.clients.elasticsearch._types.GeoLocation.of(o -> o.latlon(ll -> ll.lat(latitude).lon(longitude)))).pivot("150km").boost(1.2f))));
+                return b;
+            });
+            var builder = new co.elastic.clients.elasticsearch.core.SearchRequest.Builder().index(aliasName("destinations"))
+                    .query(bool.build()).from(page * size).size(size)
+                    .aggregations("categories", a -> a.terms(t -> t.field("category").size(30)))
+                    .aggregations("cities", a -> a.terms(t -> t.field("city.keyword").size(100)))
+                    .aggregations("countries", a -> a.terms(t -> t.field("country.keyword").size(100)))
+                    .aggregations("tags", a -> a.terms(t -> t.field("tags.keyword").size(100)));
+            if ("name".equalsIgnoreCase(sort)) builder.sort(s -> s.field(f -> f.field("title.keyword").order(SortOrder.Asc))).sort(s -> s.field(f -> f.field("id").order(SortOrder.Asc)));
+            else builder.sort(s -> s.score(sc -> sc.order(SortOrder.Desc))).sort(s -> s.field(f -> f.field("id").order(SortOrder.Asc)));
+            SearchResponse<SearchDocument> response = client.search(builder.build(), SearchDocument.class);
+            List<String> ids = response.hits().hits().stream().map(hit -> hit.source()).filter(java.util.Objects::nonNull).map(SearchDocument::destinationId).filter(java.util.Objects::nonNull).toList();
+            long total = response.hits().total() == null ? ids.size() : response.hits().total().value();
+            List<FacetValue> categoryFacets = response.aggregations().get("categories").sterms().buckets().array().stream().map(bucket -> new FacetValue(bucket.key().stringValue(), bucket.docCount())).toList();
+            List<FacetValue> cityFacets = response.aggregations().get("cities").sterms().buckets().array().stream().map(bucket -> new FacetValue(bucket.key().stringValue(), bucket.docCount())).toList();
+            List<FacetValue> countryFacets = response.aggregations().get("countries").sterms().buckets().array().stream().map(bucket -> new FacetValue(bucket.key().stringValue(), bucket.docCount())).toList();
+            List<FacetValue> tagFacets = response.aggregations().get("tags").sterms().buckets().array().stream().map(bucket -> new FacetValue(bucket.key().stringValue(), bucket.docCount())).toList();
+            return new DestinationIndexPage(ids, total, page, size, categoryFacets, cityFacets, countryFacets, tagFacets);
+        } catch (IOException | RuntimeException failure) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Destination search is temporarily unavailable", failure);
+        }
+    }
+
+    public List<String> suggestDestinations(String query) {
+        try {
+            Query suggestions = Query.of(q -> q.bool(b -> b.should(s -> s.matchPhrasePrefix(m -> m.field("title").query(query).boost(3.0f)))
+                    .should(s -> s.multiMatch(m -> m.query(query).fields("title^3", "city", "country", "tags").fuzziness("AUTO"))).minimumShouldMatch("1")));
+            SearchResponse<SearchDocument> response = client.search(new co.elastic.clients.elasticsearch.core.SearchRequest.Builder()
+                    .index(aliasName("destinations")).query(suggestions).size(8).build(), SearchDocument.class);
+            return response.hits().hits().stream().map(hit -> hit.source()).filter(java.util.Objects::nonNull)
+                    .map(SearchDocument::destinationId).filter(java.util.Objects::nonNull).toList();
+        } catch (IOException | RuntimeException failure) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Destination suggestions are temporarily unavailable", failure);
         }
     }
 
@@ -129,21 +191,21 @@ public class SearchIndexService {
     }
 
     private void writeTrip(Trip trip) {
-        write(new SearchDocument(trip.getId().toString(), trip.getId().toString(), "trip", trip.getName(), trip.getDescription(), trip.getDestination(), "TRIP", trip.getStartDate().toString(), null, null, null, null, null, null, null));
+        write(new SearchDocument(trip.getId().toString(), trip.getId().toString(), "trip", trip.getName(), trip.getDescription(), trip.getDestination(), "TRIP", trip.getStartDate().toString(), null, null, null, null, null, null, null, null, trip.getDescription(), null, null));
     }
     private void writeLocation(Location location) {
-        write(new SearchDocument(location.getId().toString(), location.getTripId().toString(), "location", location.getName(), location.getAddress(), null, location.getCategory(), null, null, null, null, null, location.getLatitude(), location.getLongitude(), null));
+        write(new SearchDocument(location.getId().toString(), location.getTripId().toString(), "location", location.getName(), location.getAddress(), null, location.getCategory(), null, null, null, null, null, location.getLatitude(), location.getLongitude(), null, location.getAddress(), null, null, new SearchDocument.GeoPoint(location.getLatitude(), location.getLongitude())));
     }
     private void writeActivity(Activity activity, ItineraryDay day) {
         Location place = activity.getLocationId() == null ? null : locations.findById(activity.getLocationId()).orElse(null);
         String text = String.join(" ", List.of(activity.getDescription() == null ? "" : activity.getDescription(), activity.getNotes() == null ? "" : activity.getNotes(), place == null ? "" : place.getName()));
-        write(new SearchDocument(activity.getId().toString(), day.getTripId().toString(), "activity", activity.getTitle(), text, null, activity.getCategory(), day.getDate().toString(), null, null, null, null, null, null, null));
+        write(new SearchDocument(activity.getId().toString(), day.getTripId().toString(), "activity", activity.getTitle(), text, null, activity.getCategory(), day.getDate().toString(), null, null, null, null, null, null, null, null, activity.getDescription(), null, null));
     }
     private void writeJournal(JournalEntry entry) {
-        write(new SearchDocument(entry.getId().toString(), entry.getTripId().toString(), "journal", entry.getTitle(), entry.getContent(), null, "JOURNAL", entry.getEntryDate().toString(), entry.getVisibility() == JournalEntry.Visibility.PRIVATE ? entry.getAuthorId().toString() : null, null, null, null, null, null, null));
+        write(new SearchDocument(entry.getId().toString(), entry.getTripId().toString(), "journal", entry.getTitle(), entry.getContent(), null, "JOURNAL", entry.getEntryDate().toString(), entry.getVisibility() == JournalEntry.Visibility.PRIVATE ? entry.getAuthorId().toString() : null, null, null, null, null, null, null, null, entry.getContent(), null, null));
     }
     private void writeDestination(Destination destination) {
-        write(new SearchDocument(destination.getId().toString(), null, "destination", destination.getName(), destination.getDescription() + " " + destination.getAddress(), null, destination.getCategory(), null, null, destination.getCity(), destination.getCountry(), String.join(" ", destination.getTags()), destination.getLatitude(), destination.getLongitude(), destination.getId().toString()));
+        write(new SearchDocument(destination.getId().toString(), null, "destination", destination.getName(), destination.getDescription(), null, destination.getCategory(), null, null, destination.getCity(), destination.getCountry(), destination.getTags(), destination.getLatitude(), destination.getLongitude(), destination.getId().toString(), destination.getAddress(), destination.getDescription(), destination.getImageUrl(), new SearchDocument.GeoPoint(destination.getLatitude(), destination.getLongitude())));
     }
     private void write(SearchDocument document) {
         try { client.index(i -> i.index(aliasName(indexForType(document.type()))).id(document.id()).document(document).refresh(Refresh.WaitFor)); }
@@ -156,10 +218,11 @@ public class SearchIndexService {
     private List<String> indexNames() { return INDICES.stream().map(this::aliasName).toList(); }
     private void ensureIndex(String logical) throws IOException {
         String alias = aliasName(logical);
-        if (client.indices().existsAlias(e -> e.name(alias)).value()) return;
+        if (client.indices().existsAlias(e -> e.name(alias)).value()) { putExtendedMapping(alias); return; }
         String physical = alias + "-v2-000001";
         if (client.indices().exists(e -> e.index(physical)).value()) {
             client.indices().putAlias(a -> a.index(physical).name(alias).isWriteIndex(true));
+            putExtendedMapping(alias);
             return;
         }
         client.indices().create(c -> c.index(physical).aliases(alias, a -> a.isWriteIndex(true)).mappings(m -> m
@@ -169,7 +232,16 @@ public class SearchIndexService {
                 .properties("category", p -> p.keyword(k -> k)).properties("date", p -> p.date(d -> d))
                 .properties("privateOwnerId", p -> p.keyword(k -> k)).properties("city", p -> p.text(t -> t.analyzer("standard").fields("keyword", f -> f.keyword(k -> k))))
                 .properties("country", p -> p.text(t -> t.analyzer("standard").fields("keyword", f -> f.keyword(k -> k))))
-                .properties("tags", p -> p.text(t -> t.analyzer("standard"))).properties("latitude", p -> p.double_(n -> n))
+                .properties("tags", p -> p.text(t -> t.analyzer("standard").fields("keyword", f -> f.keyword(k -> k)))).properties("latitude", p -> p.double_(n -> n))
                 .properties("longitude", p -> p.double_(n -> n)).properties("destinationId", p -> p.keyword(k -> k))));
+        putExtendedMapping(alias);
+    }
+    private void putExtendedMapping(String alias) throws IOException {
+        client.indices().putMapping(p -> p.index(alias)
+                .properties("address", field -> field.text(t -> t.analyzer("standard")))
+                .properties("description", field -> field.text(t -> t.analyzer("standard")))
+                .properties("imageUrl", field -> field.keyword(k -> k))
+                .properties("tags", field -> field.text(t -> t.analyzer("standard").fields("keyword", f -> f.keyword(k -> k))))
+                .properties("location", field -> field.geoPoint(g -> g)));
     }
 }

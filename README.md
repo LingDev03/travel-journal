@@ -67,6 +67,8 @@ The local database defaults are intentionally for development only. Set `DATABAS
 - `GET /api/v1/search?q=...&tripId=...&types=trip,location,activity,journal&page=0&size=10&sort=relevance` — search accessible trip content with Elasticsearch. `tripId` is optional; results are always limited to trips the signed-in user can access.
 - `POST /api/v1/search/rebuild` — rebuild versioned Elasticsearch aliases from PostgreSQL.
 - `POST /api/v1/search/outbox/retry-failed` — requeue outbox events that reached the retry limit.
+- `GET /api/v1/discovery/destinations/search?q=...&category=...&city=...&country=...&tag=...&latitude=...&longitude=...&radiusKm=...&north=...&south=...&east=...&west=...&page=0&size=12` — Elasticsearch destination discovery with fuzzy text, facets, geo-distance/bounding-box filters, and stable pagination.
+- `GET /api/v1/discovery/destinations/suggest?q=...` — destination autocomplete suggestions.
 - `POST /graphql` — GraphQL endpoint; query `tripDashboard(tripId: ID!)` for trip members, itinerary, expense summary, and recent journal entries. Requires the same bearer token as the REST API.
 
 Passwords are hashed with BCrypt. The API is stateless and validates signed JWTs. Flyway owns schema creation; Hibernate checks the schema instead of mutating it. CORS defaults to the local Vite origin.
