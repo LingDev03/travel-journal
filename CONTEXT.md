@@ -95,6 +95,7 @@ Do not add ticket or hotel booking, online payments, public social feeds, AI/RAG
 - **Database:** PostgreSQL 16; Flyway migrations under `backend/src/main/resources/db/migration`. Hibernate validates the migration-owned schema.
 - **Search:** Elasticsearch 8.17.x, with versioned physical indices accessed through aliases. `SearchIndexService` rebuilds indices from PostgreSQL on startup and supports an authenticated rebuild endpoint.
 - **Local services:** `docker-compose.yml` starts PostgreSQL and Elasticsearch. Defaults are for local development only; do not use them in shared/production environments.
+- **Production Compose:** `docker-compose.prod.yml` builds the API and web UI and starts PostgreSQL, Elasticsearch, backend, and nginx.
 
 ### Data model (high level)
 
@@ -123,13 +124,14 @@ PostgreSQL is the source of truth. Search documents should omit passwords, invit
 - User-requested local food fields include recommended menu and source attribution. App database currently stores `recommended_menu` and `editorial_review`; it does not persist aggregate rating/review count as dedicated columns.
 - A one-time coordinate CSV was exported and user-filled data was imported into the local PostgreSQL database: 561 records updated; 544 destinations remained without coordinates at the time. Recheck the database before relying on those counts.
 - The local catalog now includes the converted Riviu/food-tour import: 157,635 places added from `riviu-places-import.csv`, plus the original 16 curated seeds. Empty descriptions were kept empty. Source URLs from the CSV are not stored because `destinations` has no source-url column. After this direct import, Elasticsearch was rebuilt from PostgreSQL.
+- Supported catalog import from `riviu-places-moi.csv` is `python tools/import_riviu_places.py`. It maps rows into `destinations` as `FOOD`, skips missing city/name/address and duplicate name+address, then requires an API restart so Elasticsearch rebuilds. Do not re-import the CSV if `data/travel-journal-data.dump` was restored unless you only want missing places added.
 - Portable local data lives in `data/travel-journal-data.dump` (PostgreSQL custom-format data dump of app tables, excluding Flyway history and `search_outbox`) and `data/uploads/` (review photo files). Restore after Flyway has created the schema: truncate app tables, `pg_restore --data-only --disable-triggers`, copy uploads into `backend/uploads`, then restart the backend so Elasticsearch rebuilds from PostgreSQL. The dump includes password hashes; do not treat it as a public secret-free artifact.
 - Google Maps content must not be bulk scraped or exported. If an external source requires permission, do not crawl/reuse its content without that permission; retain source links and attribution.
 
 ## Phase roadmap and status
 
 - **Phase 0 — Product/technical baseline:** complete. Modular monolith, scope, roles, data boundaries, REST/GraphQL/Search split.
-- **Phase 1 — Platform/reliability:** implemented: API error/request ID contract, validation/security foundation, tests, CI workflow, migration ownership, configuration.
+- **Phase 1 — Platform/reliability:** implemented: API error/request ID contract, validation/security foundation, tests, migration ownership, configuration.
 - **Phase 2 — Trips/collaboration:** implemented: membership/invitations, activity feed/audit, duplicate/archive/status and group permissions.
 - **Phase 3 — Itinerary/expenses/memories:** implemented: date/order/time rules, deterministic split behavior, privacy/media access.
 - **Phase 4 — Destination discovery:** implemented: independent catalog, favorites, search/detail/add-to-trip and map UI.
@@ -137,14 +139,14 @@ PostgreSQL is the source of truth. Search documents should omit passwords, invit
 - **Phase 6 — Advanced search/maps:** implemented: fuzzy search/autocomplete/facets, geo filters, pagination, Vietnam-only scope.
 - **Phase 7 — GraphQL v2:** implemented: trip dashboard, annual overview and destination query, pagination, query limits/batched reads.
 - **Phase 8 — Frontend integration/UX:** in progress. Recent UX additions include improved location suggestions, map selection, Vietnam-only destination handling, annual overview, local food/menu data, Google Maps outbound links, public discovery for guests, nearby filtering from the browser location, a full-area discovery map with filters overlaid on top, place details that open only after a location is selected, Markdown rendering for destination descriptions, a monthly travel-days bar chart on the personal overview, annual spending totals on that overview, phone numbers with call links, group members who do not have an account, and destination reviews with photos that award pearls for achievements, shop items, and equipped avatar/theme/badge/frame. Keep loading/error/empty states and responsive behavior coherent.
-- **Phase 9 — Release candidate:** not complete. Remaining work includes reliable integration/security coverage, clean-environment startup, index rebuild/runbook, and verifying critical v2 acceptance criteria in CI.
+- **Phase 9 — Release candidate:** not complete. Remaining work includes reliable integration/security coverage, clean-environment startup, index rebuild/runbook, and verifying critical v2 acceptance criteria.
 
 ## Known gaps and operational notes
 
 - External email delivery, email verification, refresh-token flow, password reset delivery, custom avatar photo upload, and ownership transfer are not implemented. Catalog avatar icons can be unlocked or bought with pearls.
-- Integration tests that require PostgreSQL/Elasticsearch/Testcontainers have not all been confirmed locally; Windows Docker/Testcontainers access has caused skips/timeouts. Do not claim full end-to-end coverage without rerunning it in a working environment/CI.
+- Integration tests that require PostgreSQL/Elasticsearch/Testcontainers have not all been confirmed locally; Windows Docker/Testcontainers access has caused skips/timeouts. Do not claim full end-to-end coverage without rerunning it in a working environment.
 - No external Google Maps API is integrated. Search and geocoding use Elasticsearch and Photon, and the map uses OSM.
-- A converted Riviu/food-tour CSV was imported into the local PostgreSQL catalog. 482 source rows were skipped for missing city or duplicate name+address. The local `scripts/` directory may contain a prototype but is ignored/untracked; do not assume it is a supported import path. Destination search totals currently stop at Elasticsearch's default 10,000 hit count, and `from + size` cannot page past that window.
+- A converted Riviu/food-tour CSV was imported into the local PostgreSQL catalog. 482 source rows were skipped for missing city or duplicate name+address. Supported re-import is `tools/import_riviu_places.py` with `riviu-places-moi.csv`. Destination search totals currently stop at Elasticsearch's default 10,000 hit count, and `from + size` cannot page past that window.
 - `docs/` and `scripts/` were intentionally removed from Git tracking at the user's request. They may remain locally and are ignored. Keep durable agent context in this root `CONTEXT.md` unless the user asks otherwise.
 - Start frontend/backend from the project root. Database containers/volumes may persist independently of those processes.
 - Before pushing, inspect `git status -sb` and `git branch -vv`. The local branch may be named `master` while the user intends GitHub `main`; do not force-push or rewrite a remote branch without an explicit request.
@@ -155,7 +157,7 @@ PostgreSQL is the source of truth. Search documents should omit passwords, invit
 2. In `backend`, run `mvn spring-boot:run` (API port 8080).
 3. In `frontend`, run `npm install` if needed, then `npm run dev` (Vite port 5173).
 4. Open `http://localhost:5173`.
-5. On another machine, after step 2 has applied Flyway, restore `data/travel-journal-data.dump` into `travel_journal` and copy `data/uploads/` to `backend/uploads`. Then restart the backend. Do not re-import `riviu-places-import.csv` if this dump is restored.
+5. On another machine, after step 2 has applied Flyway, restore `data/travel-journal-data.dump` into `travel_journal` and copy `data/uploads/` to `backend/uploads`. Then restart the backend. Alternatively import `riviu-places-moi.csv` with `python tools/import_riviu_places.py` and restart the backend. Do not re-import the CSV if this dump is restored unless you only want missing places added.
 
 Set `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `JWT_SECRET`, `ELASTICSEARCH_URL`, `CORS_ORIGIN`, and `MEDIA_DIRECTORY` through environment configuration when appropriate. Never add real credentials to Git.
 

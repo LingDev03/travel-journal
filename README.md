@@ -81,9 +81,44 @@ New-Item -ItemType Directory -Force backend\uploads | Out-Null
 Copy-Item data\uploads\* backend\uploads\ -Force
 ```
 
-Start the backend again so Elasticsearch rebuilds from PostgreSQL. Do not import the CSV again if this dump is restored.
+Start the backend again so Elasticsearch rebuilds from PostgreSQL. The dump already contains the Riviu catalog, so skip the CSV import below if you restored this dump.
 
 The dump includes password hashes. Treat it as private data.
+
+## Import Riviu places
+
+Use this when you want the food catalog from `riviu-places-moi.csv` without restoring the dump, or to add places that are not already in `destinations`.
+
+The importer maps each CSV row into `destinations`:
+
+- `category` becomes `FOOD`
+- readable CSV `category` values are merged into `tags` so dish filters can use them
+- `ward` is taken from `Phường` / `Xã` / `Thị trấn` in the address
+- `source_url`, `slug`, `address_cu`, and `mapping` are not stored
+- rows without name, address, or city are skipped
+- duplicate `name` + `address` rows are skipped
+- coordinates outside Vietnam are stored as empty
+
+Do this after the backend has started at least once so the schema exists. PostgreSQL must be running.
+
+```powershell
+python tools\import_riviu_places.py --check
+python tools\import_riviu_places.py
+```
+
+The default CSV path is `riviu-places-moi.csv` in the project root. The default database container is `travel-journal-postgres`. For the production Compose stack:
+
+```powershell
+python tools\import_riviu_places.py --container travel-journal-prod-postgres
+```
+
+Restart the backend after the import so Elasticsearch rebuilds from PostgreSQL. Destination changes are not picked up by the search outbox. A full catalog rebuild can take several minutes.
+
+For the local API, stop it with `Ctrl+C`, then from `backend` run `mvn spring-boot:run` again.
+
+```powershell
+docker compose -f docker-compose.prod.yml restart backend
+```
 
 ## Stop
 
@@ -211,9 +246,9 @@ Set `CORS_ORIGIN` to the origin users open in the browser. If `WEB_PORT` is `808
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-3. Open `http://localhost` (or `http://localhost:<WEB_PORT>`). Discovery uses the seed catalog until you restore data.
+3. Open `http://localhost` (or `http://localhost:<WEB_PORT>`). Discovery uses the seed catalog until you restore data or import Riviu places.
 
-4. Optional: restore the dump after the backend is healthy. Stop is not required for `pg_restore`, but restart the backend afterward so Elasticsearch rebuilds.
+4. Optional: restore the dump after the backend is healthy. Stop is not required for `pg_restore`, but restart the backend afterward so Elasticsearch rebuilds. To load only the food catalog, use [Import Riviu places](#import-riviu-places) instead.
 
 ```powershell
 docker cp data\travel-journal-data.dump travel-journal-prod-postgres:/tmp/travel-journal-data.dump
