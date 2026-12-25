@@ -95,7 +95,6 @@ Do not add ticket or hotel booking, online payments, public social feeds, AI/RAG
 - **Database:** PostgreSQL 16; Flyway migrations under `backend/src/main/resources/db/migration`. Hibernate validates the migration-owned schema.
 - **Search:** Elasticsearch 8.17.x, with versioned physical indices accessed through aliases. `SearchIndexService` rebuilds indices from PostgreSQL on startup and supports an authenticated rebuild endpoint.
 - **Local services:** `docker-compose.yml` starts PostgreSQL and Elasticsearch. Defaults are for local development only; do not use them in shared/production environments.
-- **CI:** `.github/workflows/ci.yml` builds/checks backend and frontend on pushes and pull requests.
 
 ### Data model (high level)
 
